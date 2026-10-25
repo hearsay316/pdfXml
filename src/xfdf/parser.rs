@@ -88,6 +88,53 @@ fn invalid(message: impl Into<String>) -> PdfXmlError {
     PdfXmlError::InvalidXfdfFormat(message.into())
 }
 
+/// 解码上游工具写在 `<contents>`/富文本里的字面转义（`\n`、`\r`、`\t`）。
+///
+/// 一些导出工具会把换行写成两个字符 `\` + `n`，而不是真正的换行符。
+/// 这里把它们还原成真实字符，否则 PDF 里会原样显示 `\n`。
+///
+/// 为避免破坏真实的反斜杠，只要出现下面任一情况就整段保持原样：
+/// - 转义出现在 Windows 盘符路径里（`C:\new` 的 `\n` 不是换行）；
+/// - 出现无法识别的反斜杠序列（正则 `\d`、`\x` 等）。
+///
+/// 返回 `None` 表示这段文本不需要改写。
+pub(super) fn decode_escaped_text(text: &str) -> Option<String> {
+    let mut chars = text.chars().peekable();
+    let mut decoded = String::with_capacity(text.len());
+    let mut changed = false;
+    let mut previous: Option<char> = None;
+
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            decoded.push(character);
+            previous = Some(character);
+            continue;
+        }
+
+        let next = *chars.peek()?;
+        // `C:\new` / `C:\temp`：盘符后面的反斜杠属于路径，不是转义。
+        if next != '\\' && matches!(previous, Some(':')) {
+            return None;
+        }
+
+        let replacement = match next {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '\\' => '\\',
+            '"' => '"',
+            '\'' => '\'',
+            _ => return None,
+        };
+        chars.next();
+        decoded.push(replacement);
+        previous = Some(replacement);
+        changed = true;
+    }
+
+    changed.then_some(decoded)
+}
+
 fn check_xml_chars(text: &str) -> Result<()> {
     if text.chars().any(|c| !matches!(c, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')) {
         return Err(invalid("XML 包含非法字符"));
@@ -573,7 +620,9 @@ impl Context<'_> {
                 .or_insert_with(|| format!("pdfxml-parent-{}", node.offset));
         }
         self.validate_attrs(node, &mut attrs)?;
-        let mut contents = node.direct_text().trim().to_string();
+        let direct_text = node.direct_text();
+        let mut contents = decode_escaped_text(&direct_text)
+            .unwrap_or_else(|| direct_text.trim().to_string());
         let mut has_contents = false;
         let mut popups = Vec::new();
         for (index, child) in node.elements().enumerate() {
@@ -599,7 +648,8 @@ impl Context<'_> {
                             "contents 的嵌套标记被转换为纯文本；请使用 contents-richtext 保存样式",
                         )?;
                     }
-                    contents = child.text();
+                    let child_text = child.text();
+                    contents = decode_escaped_text(&child_text).unwrap_or(child_text);
                     attrs.insert("_contents-present".into(), "1".into());
                 }
                 "contents-richtext" => {

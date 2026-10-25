@@ -127,6 +127,17 @@ fn escape_pdf_literal_string(s: &str) -> String {
     s.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)")
 }
 
+/// 渲染前整理文本：统一换行符，并把制表符展开成空格。
+///
+/// 注释正文可能来自不同工具，换行既可能是 `\n`、`\r\n` 或单独的 `\r`，
+/// 制表符在 PDF 文本里没有意义，展开成空格才能正常显示。
+fn normalize_ap_text(contents: &str) -> String {
+    contents
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\t', "    ")
+}
+
 fn replace_font_in_da(da: &str, new_font: &str) -> String {
     let trimmed = da.trim();
     if let Some(m) = FONT_PATTERN.find(trimmed) {
@@ -274,6 +285,28 @@ fn parse_alignment_from_style(style: Option<&str>) -> i32 {
     }
 
     0
+}
+
+/// Extract the text colour from a FreeText `defaultstyle` string.
+///
+/// XFDF producers such as Acrobat often put the real text colour in
+/// `defaultstyle` (`color:#4E7DE9`) while writing a white `/DA`, because the
+/// appearance stream is expected to carry the colour. We render our own
+/// appearance stream, so the style colour has to win over that white `/DA`;
+/// otherwise the text is drawn white and looks missing.
+fn parse_color_from_style(style: Option<&str>) -> Option<String> {
+    let style = style?;
+    for segment in style.split(';') {
+        if let Some((property, value)) = segment.split_once(':') {
+            if property.trim().eq_ignore_ascii_case("color") {
+                let value = value.trim();
+                if Color::from_hex(value).is_some() {
+                    return Some(value.to_string());
+                }
+            }
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone)]
@@ -533,7 +566,14 @@ impl PdfAnnotationExporter {
             return None;
         }
 
-        let preferred_text_color = annotation.text_color.as_deref().or(base.color.as_deref());
+        // TextColor is authoritative. Acrobat's DA often carries white while the
+        // real colour lives in defaultstyle, so prefer the style colour over the
+        // `/C` annotation colour (which is the FreeText *background*).
+        let style_color = parse_color_from_style(annotation.default_style.as_deref());
+        let preferred_text_color = annotation
+            .text_color
+            .as_deref()
+            .or(style_color.as_deref());
         let align = if annotation.align != 0 {
             annotation.align
         } else {
@@ -543,14 +583,18 @@ impl PdfAnnotationExporter {
 
         // DA 可以理解成“默认文字外观说明”。
         // 这里会尽量把字体、字号、颜色整理成后面好直接使用的形式。
+        // CJK text must reference a font viewers can resolve while editing.
+        // `/F0` only exists in the page resources (and with a GBK encoding that
+        // cannot represent our UTF-16 /Contents), so regenerate-safe output uses
+        // the standard, non-embedded STSong-Light CID font instead.
         let base_da = if let Some(da) = &annotation.default_appearance {
             if is_cjk {
-                replace_font_in_da(da, "/F0")
+                replace_font_in_da(da, "/STSong-Light")
             } else {
                 da.trim().to_string()
             }
         } else if is_cjk {
-            "/F0 12 Tf".to_string()
+            "/STSong-Light 12 Tf".to_string()
         } else {
             "/Helvetica 12 Tf".to_string()
         };
@@ -717,21 +761,36 @@ impl PdfAnnotationExporter {
         };
 
         let (r, g, b) = extract_fill_color_from_da(&spec.da);
-        let escaped = escape_pdf_literal_string(&spec.contents);
-        // 这里的 text_width 只是一个近似值，目的不是排版系统级精确，
-        // 而是让左中右对齐大致可用。
-        let text_width = spec.contents.chars().count() as f32 * font_size * 0.55;
-        let x = if spec.align == 1 {
-            ((width - text_width) / 2.0).max(2.0)
-        } else if spec.align == 2 {
-            (width - text_width - 2.0).max(2.0)
-        } else {
-            2.0
-        };
+        // 注释内容可能包含多行文本。PDF 的一个 Tj 只画一行，
+        // 所以这里按行拆分，每行单独设置文本矩阵，避免多行叠在一起。
+        let line_height = font_size * 1.2;
+        let top_baseline = (height - font_size).max(2.0);
+        let max_lines = (((top_baseline - 2.0) / line_height).floor() as usize).max(1);
+        let mut text_ops = String::new();
+        let rendered = normalize_ap_text(&spec.contents);
+        for (index, line) in rendered.lines().take(max_lines).enumerate() {
+            // 这里的 text_width 只是一个近似值，目的不是排版系统级精确，
+            // 而是让左中右对齐大致可用。
+            let line_width = line.chars().count() as f32 * font_size * 0.55;
+            let x = if spec.align == 1 {
+                ((width - line_width) / 2.0).max(2.0)
+            } else if spec.align == 2 {
+                (width - line_width - 2.0).max(2.0)
+            } else {
+                2.0
+            };
+            let baseline = (top_baseline - index as f32 * line_height).max(2.0);
+            text_ops.push_str(&format!(
+                "1 0 0 1 {} {} Tm\n({}) Tj\n",
+                x,
+                baseline,
+                escape_pdf_literal_string(&line)
+            ));
+        }
 
         let content = format!(
-            "q\n{} {} {} rg\nBT\n/{} {} Tf\n1 0 0 1 {} {} Tm\n({}) Tj\nET\nQ\n",
-            r, g, b, font_resource, font_size, x, (height - font_size).max(2.0), escaped
+            "q\n{} {} {} rg\nBT\n/{} {} Tf\n{}ET\nQ\n",
+            r, g, b, font_resource, font_size, text_ops
         );
 
         let mut helv = lopdf::Dictionary::new();
@@ -780,40 +839,47 @@ impl PdfAnnotationExporter {
         let (r, g, b) = extract_fill_color_from_da(&spec.da);
         let units_per_em = face.units_per_em() as f32;
         let scale = font_size / units_per_em;
-        let baseline = 2.0 + font_size * 0.15;
-
-        let advances: Vec<f32> = spec.contents.chars().map(|ch| {
-            face.glyph_index(ch)
-                .and_then(|gid| face.glyph_hor_advance(gid))
-                .map(|w| w as f32 * scale)
-                .unwrap_or(font_size)
-        }).collect();
-        let total_advance: f32 = advances.iter().sum();
-        let mut x_cursor = if spec.align == 1 {
-            ((width - total_advance) / 2.0).max(2.0)
-        } else if spec.align == 2 {
-            (width - total_advance - 2.0).max(2.0)
-        } else {
-            2.0
-        };
+        // 多行文本：每行单独排版，行与行之间按字号推进。
+        let line_height = font_size * 1.2;
+        let top_baseline = (height - font_size).max(2.0) + font_size * 0.15;
+        let max_lines = (((top_baseline - 2.0) / line_height).floor() as usize).max(1);
 
         let mut content = format!("q\n{} {} {} rg\n", r, g, b);
-        for (index, ch) in spec.contents.chars().enumerate() {
-            if let Some(glyph_id) = face.glyph_index(ch) {
-                let mut builder = GlyphPathBuilder::new();
-                if face.outline_glyph(glyph_id, &mut builder).is_some() {
-                    // 对每个字符：
-                    // 1. 取字形轮廓
-                    // 2. 缩放到目标字号
-                    // 3. 平移到当前 x_cursor 位置
-                    // 4. 用 path 填充出来
-                    content.push_str("q\n");
-                    content.push_str(&format!("{} 0 0 {} {} {} cm\n", scale, scale, x_cursor, baseline));
-                    content.push_str(&builder.path);
-                    content.push_str("f\nQ\n");
+        let rendered = normalize_ap_text(&spec.contents);
+        for (line_index, line) in rendered.lines().take(max_lines).enumerate() {
+            let baseline = (top_baseline - line_index as f32 * line_height).max(2.0);
+            let advances: Vec<f32> = line.chars().map(|ch| {
+                face.glyph_index(ch)
+                    .and_then(|gid| face.glyph_hor_advance(gid))
+                    .map(|w| w as f32 * scale)
+                    .unwrap_or(font_size)
+            }).collect();
+            let total_advance: f32 = advances.iter().sum();
+            let mut x_cursor = if spec.align == 1 {
+                ((width - total_advance) / 2.0).max(2.0)
+            } else if spec.align == 2 {
+                (width - total_advance - 2.0).max(2.0)
+            } else {
+                2.0
+            };
+
+            for (index, ch) in line.chars().enumerate() {
+                if let Some(glyph_id) = face.glyph_index(ch) {
+                    let mut builder = GlyphPathBuilder::new();
+                    if face.outline_glyph(glyph_id, &mut builder).is_some() {
+                        // 对每个字符：
+                        // 1. 取字形轮廓
+                        // 2. 缩放到目标字号
+                        // 3. 平移到当前 x_cursor 位置
+                        // 4. 用 path 填充出来
+                        content.push_str("q\n");
+                        content.push_str(&format!("{} 0 0 {} {} {} cm\n", scale, scale, x_cursor, baseline));
+                        content.push_str(&builder.path);
+                        content.push_str("f\nQ\n");
+                    }
                 }
+                x_cursor += advances[index].max(font_size * 0.5);
             }
-            x_cursor += advances[index].max(font_size * 0.5);
         }
         content.push_str("Q\n");
 
@@ -1226,14 +1292,232 @@ impl PdfAnnotationExporter {
     }
 
 
+    /// Default resources for a FreeText annotation's `/DA`.
+    ///
+    /// `/DA` names fonts that viewers resolve through the annotation's `/DR`
+    /// (and only then page resources). Making the font explicit means the
+    /// editor can rebuild the appearance from `/Contents` without losing the
+    /// glyphs or falling back to size 0.
+    fn build_freetext_dr(da: &str, is_cjk: bool) -> lopdf::Dictionary {
+        let resource_name =
+            parse_font_resource_name_from_da(da).unwrap_or_else(|| "Helvetica".to_string());
+        let mut fonts = lopdf::Dictionary::new();
+
+        if is_cjk {
+            let mut descriptor = lopdf::Dictionary::new();
+            descriptor.set("Type", lopdf::Object::Name(b"FontDescriptor".to_vec()));
+            descriptor.set("FontName", lopdf::Object::Name(b"STSong-Light".to_vec()));
+            descriptor.set("Flags", lopdf::Object::Integer(6));
+            descriptor.set(
+                "FontBBox",
+                lopdf::Object::Array(vec![
+                    lopdf::Object::Integer(-25),
+                    lopdf::Object::Integer(-254),
+                    lopdf::Object::Integer(1000),
+                    lopdf::Object::Integer(880),
+                ]),
+            );
+            descriptor.set("ItalicAngle", lopdf::Object::Real(0.0));
+            descriptor.set("Ascent", lopdf::Object::Integer(880));
+            descriptor.set("Descent", lopdf::Object::Integer(-120));
+            descriptor.set("CapHeight", lopdf::Object::Integer(880));
+            descriptor.set("StemV", lopdf::Object::Integer(93));
+
+            let mut cid_font = lopdf::Dictionary::new();
+            cid_font.set("Type", lopdf::Object::Name(b"Font".to_vec()));
+            cid_font.set("Subtype", lopdf::Object::Name(b"CIDFontType0".to_vec()));
+            cid_font.set("BaseFont", lopdf::Object::Name(b"STSong-Light".to_vec()));
+            cid_font.set(
+                "CIDSystemInfo",
+                lopdf::Object::Dictionary({
+                    let mut info = lopdf::Dictionary::new();
+                    info.set(
+                        "Registry",
+                        lopdf::Object::String(b"Adobe".to_vec(), lopdf::StringFormat::Literal),
+                    );
+                    info.set(
+                        "Ordering",
+                        lopdf::Object::String(b"GB1".to_vec(), lopdf::StringFormat::Literal),
+                    );
+                    info.set("Supplement", lopdf::Object::Integer(4));
+                    info
+                }),
+            );
+            cid_font.set("FontDescriptor", lopdf::Object::Dictionary(descriptor));
+
+            let mut type0 = lopdf::Dictionary::new();
+            type0.set("Type", lopdf::Object::Name(b"Font".to_vec()));
+            type0.set("Subtype", lopdf::Object::Name(b"Type0".to_vec()));
+            type0.set("BaseFont", lopdf::Object::Name(b"STSong-Light".to_vec()));
+            type0.set("Encoding", lopdf::Object::Name(b"UniGB-UCS2-H".to_vec()));
+            type0.set(
+                "DescendantFonts",
+                lopdf::Object::Array(vec![lopdf::Object::Dictionary(cid_font)]),
+            );
+
+            fonts.set(resource_name.as_bytes(), lopdf::Object::Dictionary(type0));
+        } else {
+            let mut font = lopdf::Dictionary::new();
+            font.set("Type", lopdf::Object::Name(b"Font".to_vec()));
+            font.set("Subtype", lopdf::Object::Name(b"Type1".to_vec()));
+            font.set(
+                "BaseFont",
+                lopdf::Object::Name(normalize_base_font_name(&resource_name).into_bytes()),
+            );
+            fonts.set(resource_name.as_bytes(), lopdf::Object::Dictionary(font));
+        }
+
+        let mut dr = lopdf::Dictionary::new();
+        dr.set("Font", lopdf::Object::Dictionary(fonts));
+        dr
+    }
+
+    /// Build the `/RC` rich-text payload viewers fall back to when they
+    /// regenerate a FreeText appearance.
+    ///
+    /// Without `/RC`, Acrobat and several other viewers rebuild the appearance
+    /// from `/Contents` + `/DA`. Our `/Contents` is stored as UTF-16BE while
+    /// `/DA` typically references a GBK-encoded page font, so the rebuilt text
+    /// comes out blank — clicking the annotation makes it disappear. `/RC`
+    /// gives them a Unicode source they can render, which is exactly what
+    /// Acrobat itself writes for FreeText annotations.
+    /// CSS for the generated rich-text runs.
+    ///
+    /// Some viewers (WPS among them) read a FreeText editor's text from `/RC`
+    /// and lose the run when it carries no font size — the editor then reports
+    /// size 0.0 and paints nothing. Spelling the style out keeps the run
+    /// visible after the annotation is activated.
+    fn build_freetext_rich_text_style(annotation: &FreeTextAnnotation) -> String {
+        let mut style = String::new();
+
+        if let Some(ds) = annotation.default_style.as_deref() {
+            for segment in ds.split(';') {
+                if let Some((property, value)) = segment.split_once(':') {
+                    if property.trim().eq_ignore_ascii_case("font") {
+                        let value = value.trim();
+                        let mut parts = value.split_whitespace();
+                        if let Some(family) = parts.next() {
+                            style.push_str(&format!("font-family:{};", family));
+                        }
+                        if let Some(size) = parts.next() {
+                            let size = size.trim_end_matches("pt");
+                            if size.parse::<f32>().is_ok() {
+                                style.push_str(&format!("font-size:{}pt;", size));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !style.contains("font-size:") {
+            let size = annotation
+                .default_appearance
+                .as_deref()
+                .map(parse_font_size_from_da)
+                .unwrap_or(12.0);
+            style.push_str(&format!("font-size:{}pt;", size));
+        }
+        if !style.contains("font-family:") {
+            if let Some(name) = annotation
+                .default_appearance
+                .as_deref()
+                .and_then(parse_font_resource_name_from_da)
+            {
+                style.push_str(&format!("font-family:{};", name));
+            }
+        }
+
+        let color = parse_color_from_style(annotation.default_style.as_deref())
+            .or_else(|| annotation.text_color.clone())
+            .and_then(|hex| Color::from_hex(&hex))
+            .or_else(|| {
+                annotation
+                    .default_appearance
+                    .as_deref()
+                    .map(|da| {
+                        let (r, g, b) = extract_fill_color_from_da(da);
+                        Color { r, g, b }
+                    })
+            });
+        if let Some(color) = color {
+            style.push_str(&format!(
+                "color:#{:02X}{:02X}{:02X};",
+                (color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (color.b.clamp(0.0, 1.0) * 255.0).round() as u8
+            ));
+        }
+
+        style
+    }
+
+    fn build_freetext_rich_text(annotation: &FreeTextAnnotation) -> Option<String> {
+        if let Some(rich) = annotation.base.extra.get("contents-richtext") {
+            return Some(rich.clone());
+        }
+        let contents = annotation.base.contents.as_deref()?.trim();
+        if contents.is_empty() {
+            return None;
+        }
+
+        let escape = |value: &str| {
+            value
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        };
+
+        let style = Self::build_freetext_rich_text_style(annotation);
+        let span_open = if style.is_empty() {
+            "<span>".to_string()
+        } else {
+            format!("<span style=\"{}\">", style)
+        };
+
+        let mut body = String::from(
+            "<body xfa:APIVersion=\"Acrobat:10.1.3\" xfa:spec=\"2.0.2\" \
+             xmlns=\"http://www.w3.org/1999/xhtml\" \
+             xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\">",
+        );
+        for line in contents.lines() {
+            body.push_str("<p>");
+            body.push_str(&span_open);
+            body.push_str(&escape(line));
+            body.push_str("</span></p>");
+        }
+        body.push_str("</body>");
+        Some(body)
+    }
+
     fn build_freetext_annotation(
         &self,
         document: &mut lopdf::Document,
         annotation: &FreeTextAnnotation,
     ) -> Result<lopdf::Dictionary> {
         let mut dict = Self::build_base_annotation_dict(&Annotation::FreeText(annotation.clone()));
+        // For FreeText, `/C` is the text-box background. The generic yellow
+        // default is meant for sticky notes; carrying it over turns a white-text
+        // annotation into an empty yellow box. Leave the fill unset unless the
+        // XFDF actually specified a colour.
+        if annotation.base.color.is_none() {
+            dict.remove(b"C");
+        }
         if let Some(style) = &annotation.default_style {
             dict.set("DS", lopdf::Object::String(style.clone().into_bytes(), lopdf::StringFormat::Literal));
+        }
+
+        // Annotations are printable by default in most authoring tools; without
+        // the Print bit (4) they can also be skipped by viewers that honour it.
+        let flags = annotation.base.flags | 4;
+        dict.set("F", lopdf::Object::Integer(flags as i64));
+
+        // Only synthesize when the source XFDF did not carry its own rich text;
+        // an explicit contents-richtext was already written by the common fields.
+        if !annotation.base.extra.contains_key("contents-richtext") {
+            if let Some(rich) = Self::build_freetext_rich_text(annotation) {
+                dict.set("RC", pdf_text_string(&rich));
+            }
         }
 
         let spec = Self::build_freetext_render_spec(annotation);
@@ -1241,6 +1525,16 @@ impl PdfAnnotationExporter {
             apply_text_color_to_da(annotation.default_appearance.as_deref().unwrap_or("/Helvetica 12 Tf"), annotation.text_color.as_deref())
         });
         dict.set("DA", pdf_text_string(&da));
+        // `/DA` font names are resolved against the annotation's own `/DR`
+        // first. Without it, viewers that do not fall back to page resources
+        // (WPS among them) open the editor with an unknown font and size 0.
+        dict.set(
+            "DR",
+            lopdf::Object::Dictionary(Self::build_freetext_dr(
+                &da,
+                spec.as_ref().map(|s| s.is_cjk).unwrap_or(false),
+            )),
+        );
         dict.set("Q", lopdf::Object::Integer(spec.as_ref().map(|s| s.align).unwrap_or(annotation.align) as i64));
         if let Some(fringe) = &annotation.fringe { dict.set("RD", lopdf::Object::Array(fringe.to_pdf_array())); }
         if let Some(callout) = &annotation.callout {

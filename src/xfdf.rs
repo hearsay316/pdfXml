@@ -50,6 +50,44 @@ static HTML_TAGS_PATTERN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?is)<[^>]+>").unwrap()
 });
 
+/// 把 `&#x8FD8;` / `&#24584;` 这类数字字符引用还原成真实字符。
+fn decode_numeric_entities(input: &str) -> String {
+    let mut result = String::with_capacity(input.len());
+    let mut rest = input;
+
+    while let Some(start) = rest.find("&#") {
+        result.push_str(&rest[..start]);
+        let tail = &rest[start + 2..];
+        let Some(end) = tail.find(';') else {
+            // 没有分号，说明不是字符引用，原样保留。
+            result.push_str("&#");
+            rest = tail;
+            continue;
+        };
+
+        let entity = &tail[..end];
+        let parsed = if let Some(hex) = entity.strip_prefix(['x', 'X']) {
+            u32::from_str_radix(hex, 16).ok()
+        } else {
+            entity.parse::<u32>().ok()
+        };
+
+        match parsed.and_then(char::from_u32) {
+            Some(character) => {
+                result.push(character);
+                rest = &tail[end + 1..];
+            }
+            None => {
+                result.push_str("&#");
+                rest = tail;
+            }
+        }
+    }
+
+    result.push_str(rest);
+    result
+}
+
 fn extract_plain_text_from_richtext(input: &str) -> String {
     // 有些 XFDF 会把内容放在富文本里，里面带 HTML 标签。
     // 这里尽量保留换行/段落语义，再做基础实体解码。
@@ -62,16 +100,16 @@ fn extract_plain_text_from_richtext(input: &str) -> String {
     let no_tags = HTML_TAGS_PATTERN
         .replace_all(&normalized_blocks, "")
         .to_string();
-    let decoded = no_tags
+    let decoded = decode_numeric_entities(&no_tags)
         .replace("&nbsp;", " ")
-        .replace("&#160;", " ")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&amp;", "&")
         .replace("&quot;", "\"")
-        .replace("&#34;", "\"")
-        .replace("&#39;", "'")
         .replace("&apos;", "'");
+
+    // 上游工具可能把换行写成字面 `\n`；先还原成真实换行再按行整理。
+    let decoded = parser::decode_escaped_text(&decoded).unwrap_or(decoded);
 
     decoded
         .lines()
@@ -401,6 +439,7 @@ impl XfdfDocument {
             attrs.get("contents-richtext")
                 .map(|rich| extract_plain_text_from_richtext(rich))
                 .filter(|text| !text.trim().is_empty())
+                .or_else(|| (!content.is_empty()).then(|| content.to_string()))
         } else {
             Some(content.to_string())
         };

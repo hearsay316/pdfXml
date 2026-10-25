@@ -45,6 +45,20 @@ fn text(doc: &XfdfDocument) -> &pdfxml::FreeTextAnnotation {
     match &doc.annotations[0] { Annotation::FreeText(a) => a, _ => panic!("expected FreeText") }
 }
 
+fn decode_pdf_text(bytes: &[u8]) -> String {
+    if let Some(body) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        String::from_utf16(
+            &body
+                .chunks_exact(2)
+                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap()
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
 #[test]
 fn intent_standard_and_legacy_names_round_trip_without_typewriter_override() {
     for (tag, intent, additional) in [
@@ -420,4 +434,161 @@ fn advanced_annotations_merge_without_losing_existing_annotations_or_page_conten
     assert!(XfdfDocument::parse_with_options(&read.to_xfdf_string().unwrap(), &XfdfParseOptions {
         mode: XfdfParseMode::Strict, ..Default::default()
     }).is_ok());
+}
+
+#[test]
+fn freetext_carries_print_flag_and_rebuildable_rich_text() {
+    // Viewers rebuild a FreeText appearance from /DA + /Contents when the
+    // annotation is activated. Our /Contents is UTF-16BE while /DA usually
+    // references a page font with a legacy encoding, so without /RC the
+    // rebuilt text is blank and the annotation seems to vanish on click.
+    let doc = strict(r##"<freetext page="0" rect="100,100,220,140" TextColor="#E34134"><contents>0304做批注</contents><defaultappearance>/F0 16 Tf</defaultappearance></freetext>"##);
+    let (_file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+
+    assert_eq!(dict.get(b"F").unwrap().as_i64().unwrap(), 4);
+
+    let rc = dict.get(b"RC").expect("FreeText must carry /RC");
+    let text = decode_pdf_text(rc.as_str().unwrap());
+    assert!(text.contains("0304做批注"), "rich text should contain the annotation text: {text}");
+    assert!(text.contains("http://www.w3.org/1999/xhtml"));
+}
+
+#[test]
+fn explicit_contents_richtext_is_not_replaced_by_the_synthesized_payload() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,100,50"><contents>plain</contents><contents-richtext>&lt;body&gt;&lt;p&gt;custom&lt;/p&gt;&lt;/body&gt;</contents-richtext></freetext>"#);
+    let (_file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+    let rc = dict.get(b"RC").unwrap().as_str().unwrap();
+    let text = decode_pdf_text(rc);
+    assert!(text.contains("custom"), "explicit rich text must win: {text}");
+    assert!(!text.contains("plain"));
+}
+
+#[test]
+fn escaped_layout_text_does_not_become_visible_annotation_contents() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,140,50" title="1661869481">\n\t\t<defaultstyle>color:#E44234;font:Helvetica 12pt;</defaultstyle>\n\t\t<contents-richtext><body><p><span>research object</span></p></body></contents-richtext>\n\t\t</freetext>"#);
+    assert_eq!(text(&doc).base.contents.as_deref(), Some("research object"));
+
+    let (_file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+    let contents = decode_pdf_text(dict.get(b"Contents").unwrap().as_str().unwrap());
+    assert_eq!(contents, "research object");
+    assert!(!contents.contains(r#"\n"#));
+    assert!(!contents.contains(r#"\t"#));
+}
+
+#[test]
+fn escaped_layout_preserves_hover_contents_and_explicit_text() {
+    let doc = strict(r#"<highlight page="0" rect="0,0,100,20" title="1661869481">\n\t<trn-custom-data bytes="{}"/>\r\n\t</highlight>
+        <freetext page="0" rect="0,30,140,80">\n\t<contents>C:\new\test.txt (\n, \t)</contents>\n\t</freetext>
+        <text page="0" rect="0,90,20,110">\n\t<contents/>\n\t</text>"#);
+    assert_eq!(doc.annotations[0].base().contents.as_deref(), Some("\n\t\r\n\t"));
+    assert_eq!(doc.annotations[1].base().contents.as_deref(), Some(r#"C:\new\test.txt (\n, \t)"#));
+    assert_eq!(doc.annotations[2].base().contents.as_deref(), Some(""));
+
+    let (file, pdf) = exported(&doc);
+    let annotation_ids = ids(&pdf);
+    let highlight = pdf.get_object(annotation_ids[0]).unwrap().as_dict().unwrap();
+    assert_eq!(highlight.get(b"Contents").unwrap().as_str().unwrap(), b"\n\t\r\n\t");
+    assert_eq!(highlight.get(b"T").unwrap().as_str().unwrap(), b"1661869481");
+    let read = load_annotations_from_pdf(file.path()).unwrap();
+    for (original, restored) in doc.annotations.iter().zip(&read.annotations) {
+        assert_eq!(restored.base().contents, original.base().contents);
+    }
+}
+
+#[test]
+fn merged_annotations_keep_hover_contents_without_literal_layout_escapes() {
+    let base = strict(r#"<caret name="existing" page="0" rect="10,10,30,30"/>"#);
+    let (input, original) = exported(&base);
+    let doc = strict(r#"<highlight page="0" rect="0,100,100,120" title="1661869481" coords="0,120,100,120,0,100,100,100">\n\t\t\t\n\t\t<popup rect="100,100,250,250"/></highlight>
+        <underline page="0" rect="0,130,100,150" title="1661869481"><contents>\n\t</contents></underline>
+        <highlight page="0" rect="0,160,100,180">
+            <trn-custom-data bytes="{}"/>
+        </highlight>"#);
+    assert_eq!(doc.annotations[0].base().contents.as_deref(), Some("\n\t\t\t\n\t\t"));
+    assert_eq!(doc.annotations[2].base().contents.as_deref(), Some("\n\t"));
+    assert_eq!(doc.annotations[3].base().contents, None);
+
+    let output = NamedTempFile::new().unwrap();
+    PdfAnnotationExporter::new().export_to_existing_pdf(&doc, input.path(), output.path()).unwrap();
+    let pdf = lopdf::Document::load(output.path()).unwrap();
+    assert_eq!(original.get_page_content(original.get_pages()[&1]).unwrap(), pdf.get_page_content(pdf.get_pages()[&1]).unwrap());
+    let annotation_ids = ids(&pdf);
+    let highlight = pdf.get_object(annotation_ids[1]).unwrap().as_dict().unwrap();
+    assert_eq!(highlight.get(b"Contents").unwrap().as_str().unwrap(), b"\n\t\t\t\n\t\t");
+    assert_eq!(highlight.get(b"T").unwrap().as_str().unwrap(), b"1661869481");
+    let popup_id = highlight.get(b"Popup").unwrap().as_reference().unwrap();
+    let popup = pdf.get_object(popup_id).unwrap().as_dict().unwrap();
+    assert_eq!(popup.get(b"Parent").unwrap().as_reference().unwrap(), annotation_ids[1]);
+    let restored = load_annotations_from_pdf(output.path()).unwrap();
+    assert_eq!(restored.annotations[1].base().contents, doc.annotations[0].base().contents);
+    assert_eq!(restored.annotations[3].base().contents, doc.annotations[2].base().contents);
+}
+
+#[test]
+fn mixed_text_with_literal_escapes_becomes_real_line_breaks() {
+    // 上游工具常把换行写成字面 \n；混在正常文字里也必须还原。
+    let doc = strict(r#"<freetext page="0" rect="0,0,240,80"><contents>CI SITUATIONAL ANALYSIS AND\nDEVELOPMENT</contents></freetext>"#);
+    assert_eq!(
+        text(&doc).base.contents.as_deref(),
+        Some("CI SITUATIONAL ANALYSIS AND\nDEVELOPMENT")
+    );
+
+    let (file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+    let contents = decode_pdf_text(dict.get(b"Contents").unwrap().as_str().unwrap());
+    assert!(!contents.contains(r#"\n"#));
+    assert_eq!(contents, "CI SITUATIONAL ANALYSIS AND\nDEVELOPMENT");
+
+    let restored = load_annotations_from_pdf(file.path()).unwrap();
+    assert_eq!(restored.annotations[0].base().contents.as_deref(), Some("CI SITUATIONAL ANALYSIS AND\nDEVELOPMENT"));
+}
+
+#[test]
+fn literal_tab_escapes_become_spaces_in_rendered_text() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,240,60"><contents>col1\tcol2\tcol3</contents></freetext>"#);
+    assert_eq!(text(&doc).base.contents.as_deref(), Some("col1\tcol2\tcol3"));
+
+    let (_file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+    let ap = appearance(&pdf, dict);
+    let rendered = String::from_utf8_lossy(&plain(ap)).into_owned();
+    assert!(!rendered.contains('\t'));
+    assert!(!rendered.contains(r#"\t"#));
+    assert!(rendered.contains("col1    col2"));
+}
+
+#[test]
+fn windows_paths_are_not_mistaken_for_escapes() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,240,60"><contents>C:\new\test.txt 和 C:\temp</contents></freetext>"#);
+    assert_eq!(text(&doc).base.contents.as_deref(), Some(r#"C:\new\test.txt 和 C:\temp"#));
+
+    // 一旦识别出盘符路径就整段保留：
+    // `C:\test` 里的 `\t` 与真正的制表符在文本层面无法区分，
+    // 宁可不换行，也不能把路径改坏。
+    let doc = strict(r#"<text page="0" rect="0,0,20,20"><contents>C:\new\test.txt\nsecond line</contents></text>"#);
+    assert_eq!(
+        doc.annotations[0].base().contents.as_deref(),
+        Some(r#"C:\new\test.txt\nsecond line"#)
+    );
+}
+
+#[test]
+fn numeric_character_references_are_decoded_in_richtext() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,240,60"><contents-richtext><body><p><span>&#x8FD8;&#x53EF;&#x4EE5;&#20570;&#25209;&#27880;</span></p></body></contents-richtext></freetext>"#);
+    assert_eq!(text(&doc).base.contents.as_deref(), Some("还可以做批注"));
+}
+
+#[test]
+fn multi_line_freetext_appearance_emits_one_text_matrix_per_line() {
+    let doc = strict(r#"<freetext page="0" rect="0,0,240,90"><contents>first line\nsecond line\nthird line</contents></freetext>"#);
+    let (_file, pdf) = exported(&doc);
+    let dict = pdf.get_object(ids(&pdf)[0]).unwrap().as_dict().unwrap();
+    let rendered = String::from_utf8_lossy(&plain(appearance(&pdf, dict))).into_owned();
+    assert_eq!(rendered.matches(" Tm").count(), 3, "each line needs its own text matrix: {rendered}");
+    assert!(rendered.contains("(first line) Tj"));
+    assert!(rendered.contains("(second line) Tj"));
+    assert!(rendered.contains("(third line) Tj"));
 }
