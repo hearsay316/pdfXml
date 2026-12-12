@@ -82,7 +82,7 @@ fn intent_standard_and_legacy_names_round_trip_without_typewriter_override() {
             assert_eq!(loaded.annotations[0].base().intent.as_deref(), Some(intent));
             let output = loaded.to_xfdf_string().unwrap();
             assert!(output.contains(&format!(r#"intent="{intent}""#)));
-            assert!(!output.contains(" IT="));
+            assert!(output.contains(&format!(r#" IT="{intent}""#)));
         }
     }
 }
@@ -293,7 +293,7 @@ fn dash_defaults_empty_patterns_and_explicit_solid_are_consistent() {
 fn invalid_sdk_values_fail_before_overwriting_output_and_allow_reuse() {
     let original = strict(r#"<freetext page="0" rect="0,0,100,50" callout="10,10,90,30"/>"#);
     let mut exporter = PdfAnnotationExporter::new();
-    for case in 0..8 {
+    for case in 0..7 {
         let mut doc = original.clone();
         if let Annotation::FreeText(a) = &mut doc.annotations[0] {
             match case {
@@ -304,7 +304,6 @@ fn invalid_sdk_values_fail_before_overwriting_output_and_allow_reuse() {
                 4 => a.base.dashes = Some(vec![1.0, f32::NAN]),
                 5 => a.base.intent = Some("bad intent".into()),
                 6 => a.align = 3,
-                7 => a.fringe = Some(pdfxml::Rect { left: 100.0, bottom: 0.0, right: 1.0, top: 0.0 }),
                 _ => unreachable!(),
             }
         }
@@ -314,6 +313,23 @@ fn invalid_sdk_values_fail_before_overwriting_output_and_allow_reuse() {
         assert_eq!(fs::read(file.path()).unwrap(), b"sentinel");
         exporter.export_to_new_pdf(&original, file.path()).unwrap();
     }
+}
+
+#[test]
+fn freetext_whose_appearance_cannot_be_drawn_keeps_its_properties_without_appearance() {
+    // 引出线的内边距比矩形还大时文字区域是空的：以前会让整次转换中止，
+    // 现在这条注释不写外观流，其余属性照常写入，别的注释不受影响。
+    let doc = strict(r#"<freetext name="bad" page="0" rect="0,0,100,50" callout="10,10,90,30" fringe="100,0,1,0"/><text name="ok" page="0" rect="0,60,20,80">note</text>"#);
+    let (file, pdf) = exported(&doc);
+    let ids = ids(&pdf);
+    let bad = pdf.get_object(ids[0]).unwrap().as_dict().unwrap();
+    assert_eq!(bad.get(b"Subtype").unwrap().as_name().unwrap(), b"FreeText");
+    assert!(bad.get(b"CL").is_ok(), "引出线坐标仍然写入");
+    assert!(bad.get(b"AP").is_err(), "画不出来的外观不写");
+    assert!(pdf.get_object(ids[1]).unwrap().as_dict().unwrap().get(b"Subtype").is_ok());
+    let read = load_annotations_from_pdf(file.path()).unwrap();
+    assert_eq!(read.annotations.len(), 2);
+    assert!(matches!(&read.annotations[0], Annotation::FreeText(a) if a.callout.is_some()));
 }
 
 #[test]

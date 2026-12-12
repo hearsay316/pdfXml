@@ -27,7 +27,7 @@
 - 兼容输入 `uri="..."`、`dest="..."` 简写，输出规范化为子元素。
 - 内部目的地支持 `XYZ`、`Fit`、`FitH`、`FitV`、`FitR`、`FitB`、`FitBH`、`FitBV`，保留允许的空参数。
 - PDF `/Dest` 和 `/A /GoTo` 均可回读；导出在完整页面树建立后填入真实页面对象引用。
-- 页码从 **0** 开始。新 PDF 页数由注释所在页决定，不会仅因链接目标页更大就自动补页；目标不存在时在保存前报错。
+- 页码从 **0** 开始（指注释的 `page` 属性）。页内跳转目的地里的 `Page` 属性默认从 **1** 开始，和 Apryse WebViewer 一致；可用 `XfdfParseOptions::link_page_numbering`、CLI `--link-pages zero` 或图形界面的“页内链接的页码从 0 起算（兼容 0.1.x）”改回 0.1.x 的从 0 开始。
 - 合并到已有 PDF 时，可跳转到原有页或因注释而新增的页。
 - 命名目的地只保留名称引用，不复制或创建名称树。新 PDF 中未定义的名称不会因此变成可用跳转；合并时需目标 PDF 已有对应定义。
 - 不实现 JavaScript、Launch、GoToR 等动作；无法处理的 XFDF 链接在兼容模式下整体保留为 XML 并警告，不转换成一个不同目标的链接。
@@ -51,13 +51,13 @@
 | 线宽与透明度 | 支持 BS 的类型读写宽度；图形/Callout AP 使用透明度状态 | 保留小于 1 的线宽；显式 0 不绘制描边，不变成 PDF hairline |
 
 - BS 适用于 FreeText、Square、Circle、Line、Polygon、PolyLine、Ink、Link；其他类型的同名 XFDF 属性仍按扩展保留。
-- Callout 的点顺序为端点、可选折点、文字框连接点；无显式 Intent 时推断 `FreeTextCallout`。XFDF 未指定线宽时 Callout 默认 1，普通 FreeText 默认 0；显式 0 会保留。手工构造 SDK 对象时需自行设置线宽。
+- Callout 的点顺序为端点、可选折点、文字框连接点；无显式 Intent 时推断 `FreeTextCallout`。XFDF 未指定线宽时默认 1，Callout 和普通自由文本一样；显式 0 会保留。手工构造 SDK 对象时需自行设置线宽。
 - 引出线伸出原 `rect` 时扩大 PDF `/Rect` 和 AP `/BBox`，同步重算 `/RD`，保持文字框位置/大小；不会修改调用方对象。
 - FreeText Callout 和 Line 可绘制 `None`、`Square`、`Circle`、`Diamond`、`OpenArrow`、`ClosedArrow`、`Butt`、`ROpenArrow`、`RClosedArrow`、`Slash`。这不代表 PolyLine 的端点属性也已建模。
 - 只有 `dashes` 时推断虚线；`style="dash"` 未指定数组时使用 `[3]`；空数组保持空。显式 `style="solid"` 优先，数组可保留但 AP 不使用它。
 - Callout 与显式非 Callout Intent 冲突会产生 Warning；不偷偷覆盖调用方意图。两个别名冲突时标准属性优先，亦报告 Warning。
 - 未知边框名称、`cloudy` 和 CSS 风格 `style` 保存在 `extra` 并提示未映射，不等同于 PDF 边框实现。
-- 非有限坐标、负线宽、非法虚线及端点样式会诊断；严格模式失败。Fringe 若未留下有效文字区域，PDF 导出失败且不覆盖输出。
+- 非有限坐标、负线宽、非法虚线及端点样式会诊断；严格模式失败。Fringe 若未留下有效文字区域，这条注释不写外观流并告警，不影响其他注释。
 - 文字复用现有西文/CJK 渲染；CJK 需要可用系统字体或 `PDFXML_CJK_FONT`，不是完整多行/富文本排版引擎。
 
 已对 `examples/advanced-annotations.xfdf` 做 CLI 严格转换及 PDF→XFDF→PDF 往返，7 条注释全部保留；MuPDF 单引擎渲染前后像素一致。另以系统字体验证中文 Callout 可见及其往返渲染一致。**尚未完成 Acrobat/PDFium 等跨阅读器验收。**
@@ -85,7 +85,7 @@
 - `parse_with_report` / `parse_with_options` / `load_xfdf_with_options`：提供结构化诊断，包括严重级别、类别、元素、字节偏移与注释名称（如有）。
 - `XfdfParseMode::Strict` / CLI `--strict`：遇到 Warning 即失败；允许可保留扩展的 Info 诊断。
 - **严格模式不是完整 XSD 校验，也不是 PDF 无损转换保证。** 表单、富文本、命名目的地等仍需检查 `pdf_conversion_warnings()`。
-- GUI 的 XFDF→PDF 结果消息会显示解析警告和转换限制；PDF→XFDF 的跳过项目前仍主要通过日志报告。
+- GUI 的 XFDF→PDF 结果消息会显示解析警告和转换限制；PDF→XFDF 时被跳过的注释在结果消息里逐条列出。
 
 ### 安全与资源边界
 
@@ -105,6 +105,26 @@
 - 不回退到较早的增量修订，不掩盖错误偏移/无效结构；这不是通用损坏 PDF 修复器，也不保证任意长度尾部数据或历史 `/Prev` 链中其他畸形结构均可加载。
 - 合并仍输出新 PDF，不承诺保留 PDF 结构以外的厂商尾部数据或原数字签名有效性。
 
+### 与 Apryse WebViewer 的互通（当前源码，尚未发布）
+
+在 WebViewer 12.2.1 里造 61 条注释（覆盖全部类型），导出 XFDF 和 PDF，与 pdfxml 双向对导。基准是 **WebViewer 导入它自己的导出**——WebViewer 自己的往返就不是恒等（圆弧变手绘、直线矩形被重算），所以不能拿原始对象当标准答案。
+
+| 路线 | 结果 |
+| --- | --- |
+| WebViewer XFDF → pdfxml 往返 → WebViewer | 51 条逐属性一致 |
+| WebViewer 完整导出 → pdfxml | 56 条里 53 条建模成功，剩 3 条是未实现的 redact / fileattachment / sound；严格模式只因这 3 条失败 |
+| WebViewer XFDF → pdfxml PDF → WebViewer | 48 条（另 3 条未实现类型不写入）。与基准相比 29 条一致，其余差异见下 |
+| WebViewer PDF → pdfxml XFDF → WebViewer | 45 条读出 44 条（redact 不支持）；合并到该 PDF 上原有注释全部保留 |
+
+PDF 这条路线剩下的差异，以及各自属于哪一步：
+
+- **WebViewer 自己读 PDF 时也会变的**（不是 pdfxml 的问题）：圆弧读成手绘、直线和墨迹的矩形被重算、虚线的样式名、链接的 `zoom` 和可列出标记。
+- **尚未实现**：回复关系和状态、图章的 `ViewState`（`trn-custom-data`）写回 PDF（方案阶段 3）；云线边框（阶段 4）；redact / 附件 / 声音（阶段 5）；弹窗不在页面的 `/Annots` 里，所以从 PDF 读不到（阶段 3）。
+- **已知取舍**：没有边框色的引出线，WebViewer 按透明处理、不画线；我们照画（文字色，其次填充色，再次黑色），并把这个颜色写进 `/DA`。其余自由文本和 WebViewer 一致：没给 `width` 时线宽按 1，没有边框色就不画边框，边框色取默认外观串的第一个 `rg` 而不是文字色。
+- **已知差距**：自由文本的 `color` 在 WebViewer 里是背景色，它会画出带底色的文本框；我们写出的 PDF 保存了这个颜色（`/C`），但外观流不画背景。
+
+XFDF 导入导出的具体规则见 `SDK_GUIDE.md` 9.7 节；剩余工作和验收标准见 `WEBVIEWER_COMPATIBILITY_PLAN.md`。
+
 ## 4. 尚未实现的转换能力
 
 - `fileattachment`：仅 XFDF XML 保留，尚无 EmbeddedFiles/Filespec 导出与附件提取策略。
@@ -113,7 +133,8 @@
 - `redact` 及其他未建模类型：仅 XFDF XML 保留；**没有安全删密能力**。
 - 非 XML 的 FDF 格式。
 - 完整富文本/XHTML 排版与字体样式回放。
-- Reply/State 审阅关系与状态、BlendMode 的完整 PDF 映射及外观实现。
-- 测量/云线/高亮型墨迹等 Intent 专用行为、云状边框，以及 bevelled/inset/underline 的显式 AP。
+- 自由文本的背景色：`color` ↔ PDF `/C` 读写都保留，外观流目前不画背景（WebViewer 自己会画）。
+- Reply/State 审阅关系与状态写回 PDF（读取已放进 `extra`）、BlendMode 的完整 PDF 映射及外观实现。
+- 测量/云线/高亮型墨迹等 Intent 专用行为、云状边框（PDF `/BE`）、测量量纲（`<measure>` ↔ PDF `/Measure`），以及 bevelled/inset/underline 的显式 AP。
 
 后续工作与 API 迁移见 [XFDF_UPGRADE_PROGRESS.md](XFDF_UPGRADE_PROGRESS.md)。

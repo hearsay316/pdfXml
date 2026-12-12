@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Three internal page links on page 0 whose destinations point at Page="0", Page="1" and Page="2". -->
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+  <annots>
+    <link page="0" rect="60,700,200,720" flags="print" name="probe-page-0"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="0" Top="100" Left="10" Zoom="null"/></Dest></GoTo></Action></OnActivation></link>
+    <link page="0" rect="60,660,200,680" flags="print" name="probe-page-1"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="1" Top="100" Left="10" Zoom="null"/></Dest></GoTo></Action></OnActivation></link>
+    <link page="0" rect="60,620,200,640" flags="print" name="probe-page-2"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="2" Top="100" Left="10" Zoom="null"/></Dest></GoTo></Action></OnActivation></link>
+    <link page="0" rect="60,580,200,600" flags="print" name="probe-fit-page-3"><OnActivation><Action Trigger="U"><GoTo><Dest><Fit Page="3"/></Dest></GoTo></Action></OnActivation></link>
+  </annots>
+</xfdf>

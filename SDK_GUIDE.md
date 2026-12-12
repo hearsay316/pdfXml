@@ -479,7 +479,7 @@ assert_eq!(document.fields[0].values().collect::<Vec<_>>(), ["first", "second"])
 - 命名 flags 优先输出；历史 `flags="10"` 仍按 **十六进制 0x10** 解释，不改成十进制 10。推荐使用 `print,readonly` 或显式 `0x...`。
 - 兼容模式会记录无效已建模属性的降级；未实现注释放入 `unsupported_annotations`，不再默默当成已支持注释。
 - 未建模注释属性和子元素的 XFDF 保留不等于 PDF 映射；FreeText Callout/Fringe 已打通字典和 AP，仍未映射的扩展应检查 `pdf_conversion_warnings()`。
-- XFDF 的旧 `IT` / `border-style` 输出规范化为 `intent` / `style`；PDF 回读可能明确输出原来隐含的实线边框，不能依赖 XML 字面完全相同。
+- XFDF 的旧 `IT` / `border-style` 输入读为 `intent` / `style`；导出时 `intent` 与 `IT` 两个都写（见 9.7）。PDF 回读可能明确输出原来隐含的实线边框，不能依赖 XML 字面完全相同。
 
 本批不直接发布或修改包版本。由于以上公开类型变化，后续发版应按破坏性升级处理，不能作为 `0.1.x` 的普通补丁发布。
 
@@ -543,11 +543,65 @@ let document = XfdfDocument {
 assert!(document.pdf_conversion_warnings().is_empty());
 ```
 
-- `intent` 是 PDF 名称而非行为枚举，不能为空或包含空白/控制字符。`LineDimension`、`PolygonCloud` 等名称可往返，但目前不执行测量/云线绘制，转换会提示限制。
+- `intent` 是 PDF 名称而非行为枚举，不能为空或包含空白/控制字符。导出 XFDF 时 `intent` 和 `IT` 两个都写：规范名是 `intent`，Apryse WebViewer 只读 `IT`。`LineDimension`、`PolygonCloud` 等名称可往返，但目前不执行测量/云线绘制，转换会提示限制。
 - `CalloutLine::from_string("x1,y1,x2,y2")` / `from_coordinates` 接受 4 或 6 个有限数；`start` 是标记端点，`knee` 是可选折点，`end` 是文字框连接点。`coordinates()` 可还原有序坐标。
 - `fringe` 复用 `Rect` 的字段表示四边差值，**不是绝对矩形**；必须非负且留下有效文字区域。
-- 普通 XFDF FreeText 未给宽度时为 0；带 Callout 时推断为 1。手工构造模型的 `width` 不会自动变成 1；`width=0` 不绘制线/端点，仍保留文字及几何。
+- XFDF 里没给 `width` 的自由文本（带不带引出线都一样）按 1 处理，和 WebViewer 一致。手工构造模型时 `width` 是几就按几（结构体默认是 0）；`width=0` 不绘制线/端点，仍保留文字及几何。
 - `BorderStyle` 五种样式可读写 `/BS`。Solid/Dashed 有显式 AP；Bevelled/Inset/Underline 目前仅写字典，显示依赖阅读器且会报告转换限制。
 - 虚线数组允许空值；非空数组要求非负有限数且至少有一个正值。未指定样式但有数组时推断 Dashed；Dashed 无数组采用 `[3]`；显式 Solid 不使用数组绘制。
 - Callout 伸出原边界时导出会扩大 PDF Rect/BBox 并重算 RD，以保护端点和文字框；因此首次 PDF 回读的 Rect/Fringe 可能不同，但文字框位置不变，原 SDK 对象不被修改。
 - 这些字段支持新 PDF 和合并已有 PDF；导出时校验手工构造值，失败不会覆盖已有输出。类型化字段应作为唯一数据来源，不要在 `extra` 中再塞同名属性。
+
+### 9.7 与 Apryse WebViewer 互通（当前源码，尚未发布）
+
+依据 WebViewer 12.2.1 实跑结果调整，细节和剩余差距见 `WEBVIEWER_COMPATIBILITY_PLAN.md`。验收工具在 `tools/webviewer-check/`。
+
+**导入（读 XFDF）放宽：**
+
+- 多边形、折线的 `<vertices>` 子元素和属性写法都认，统一成空格分隔存入 `vertices`。
+- 填充色认标准写法 `interior-color`，历史的 `interiorcolor` 也认。
+- `SquareAnnotation`、`LineAnnotation`、`PolygonAnnotation` 新增 `interior_color: Option<String>`；折线新增 `head_style` / `tail_style: LineEndingStyle`。**字面量构造须补齐**：`interior_color: None`，端点样式用 `LineEndingStyle::None`。
+- 自由文本认 `justification`（`left` / `center` / `centered` / `right`），存入 `align`。
+- 目的地参数空串（`Zoom=""`）按 null；`callout=""` 按“没有引出线”。
+- 增量命令格式 `<add>` / `<modify>` 里的注释照常解析，`<delete>` 里的名字收在 `XfdfDocument::deleted_annotation_ids`（只是收集，导出 PDF 不会删除注释）。
+- 自由文本没写 `width` 时按 **1** 处理，和 WebViewer 的缺省值一致（0.1.x 按 0）；写 `width="0"` 才是没有边框。手工构造的 SDK 对象不受影响，`width` 是几就按几。
+
+**页内链接的页码基数变了：**
+
+- `Page` 默认从 **1** 起算（WebViewer 的写法）。`Page="0"` 无法表示，该链接进入 `unsupported_annotations` 并告警。
+- 需要 0.1.x 行为时设 `XfdfParseOptions::link_page_numbering = LinkPageNumbering::ZeroBased`（CLI：`--link-pages zero`；图形界面：勾选“页内链接的页码从 0 起算（兼容 0.1.x）”，只在 XFDF → PDF 方向显示）。
+- 注释自己的 `page` 属性不受影响，仍从 0 起算。
+- 导出时页内跳转和命名目的地写成 `<OnActivation><Action Trigger="U"><GoTo><Dest>…`，`Page` 从 1 起算。
+
+**导出（写 XFDF）只写 WebViewer 读的名字：**
+
+- `intent` 和 `IT` 两个都写；`justification` 取代 `align`；`interior-color` 取代 `interiorcolor`；`style="dashed"` 取代 `dash`。
+- 顶点写成 `<vertices>x,y;x,y</vertices>` 子元素，不再写 `vertices` 属性。
+- 能在文档里找到父注释的弹窗嵌进父注释；找不到的留在顶层并带 `parent`。
+- 便签总是写 `icon`；自由文本的 `width` 在输入给了（或从 PDF 读回）时照写，没给的不补。
+- 从 PDF 读回的坐标不再带 32 位浮点噪声（`75.62670135498047` → `75.6267`），不能 shorten 的值保持 64 位精度。
+
+**PDF：**
+
+- 写 PDF 时所有非 ASCII 文本（标题、作者、主题、名字）一律用带 BOM 的 UTF-16BE。
+- 读 PDF 时没有 BOM 的字节串：合法 UTF-8 按 UTF-8，否则按 PDFDocEncoding。
+- `/BS` 的样式名为空但带虚线参数时按虚线处理（WebViewer 就这么写），不再跳过整条注释。
+- 自由文本文字颜色依次取 `/TextColor`、默认样式串的 `color:`、默认外观串、注释主色。
+- 自由文本的边框色是默认外观串里的第一个 `rg`，WebViewer 读 XFDF、读 PDF 都是这个取法。写 PDF 时默认外观串原样保留，不再把文字色写进去（以前所有自由文本的边框都变成了文字色）。文字色靠 `/DS` 的 `color:` 传给阅读器：默认样式里没有文字色时补进去，和 `TextColor` 冲突时另写 WebViewer 最先读的 `/TextColor`。
+- 自由文本没有边框色就不画边框，线宽再大也不画；WebViewer 没有边框色时也不画（同时给了填充色 `color` 时它把填充色当边框色）。例外是引出线：没有边框色的引出线按文字色 → 填充色 → 黑色画，并把这个颜色写进 `/DA`。
+- 所有图形读回填充色 `/IC`；折线读回端点样式 `/LE`；读回 `/Rot`、`/IRT`、`/RT`、`/State`、`/StateModel` 放进 `extra`（XFDF 往返不丢，写回 PDF 的回复关联尚未实现）。`/RT /Group` 写成 `replyType="group"`，WebViewer 用小写比较这个值。
+- 合并到已有 PDF 时，页面的 `/Annots` 是间接引用也在原数组上追加，不再丢掉原有注释。
+- 一条自由文本的外观画不出来（例如引出线内边距比矩形还大）时，这条不写外观流并告警，不再中止整次转换。其余非法数值、找不到中文字体等错误照常报错且不覆盖输出。
+- 新增 `load_annotations_from_pdf_with_report() -> PdfReadReport { document, skipped }`；`skipped` 列出被跳过的注释（`page`、`subtype`、`name`、`reason`）。`load_annotations_from_pdf()` 行为不变。
+
+```rust
+use pdfxml::load_annotations_from_pdf_with_report;
+
+let report = load_annotations_from_pdf_with_report("annotated.pdf")?;
+for skipped in &report.skipped {
+    eprintln!("第 {} 页的 {} 没有导出：{}", skipped.page + 1, skipped.subtype, skipped.reason);
+}
+// 仍然导出读得到的部分
+assert!(!report.document.annotations.is_empty());
+# Ok::<(), pdfxml::PdfXmlError>(())
+```

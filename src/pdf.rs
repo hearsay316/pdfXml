@@ -48,20 +48,12 @@ mod interactive;
 mod advanced;
 mod reader;
 
+// 把文本写成 PDF 字符串对象：纯 ASCII 用字面量字符串（括在圆括号里），
+// 含其他字符时转成带 BOM 的 UTF-16BE 十六进制串，中文这类内容只有这样才不会被读错。
 fn pdf_text_string(value: &str) -> lopdf::Object {
     if value.is_ascii() { lopdf::Object::string_literal(value) }
     else { lopdf::Object::String(to_utf16be(value), lopdf::StringFormat::Hexadecimal) }
 }
-
-// 这个文件是项目里最“动手干活”的一层。
-// 前面的模块只是把数据整理好，
-// 真正把注释写进 PDF、或者从 PDF 里读回注释，都是这里负责。
-//
-// 这个文件比较长，建议按下面顺序阅读：
-// 1. 先看最前面的字符串、颜色、字体小工具
-// 2. 再看 FreeText 和各种图形的 AP 外观流怎么生成
-// 3. 再看“从 PDF 读回注释”的那一段
-// 4. 最后看“导出到新 PDF / 合并到现有 PDF”的主流程
 
 fn contains_chinese(s: &str) -> bool {
     // 这是一个很实用的小判断：
@@ -123,6 +115,7 @@ static FONT_NAME_PATTERN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"/([^\s/]+)\s+\d+(?:\.\d+)?\s*Tf").unwrap()
 });
 
+// 转义 PDF 字面量字符串里的反斜杠和圆括号。
 fn escape_pdf_literal_string(s: &str) -> String {
     s.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)")
 }
@@ -138,6 +131,8 @@ fn normalize_ap_text(contents: &str) -> String {
         .replace('\t', "    ")
 }
 
+// 把默认外观串（DA）里的字体换成 `new_font`，字号保留。
+// 串里没有字体时在末尾补一个 12 号的；空串直接变成 `/字体 12 Tf`。
 fn replace_font_in_da(da: &str, new_font: &str) -> String {
     let trimmed = da.trim();
     if let Some(m) = FONT_PATTERN.find(trimmed) {
@@ -161,6 +156,8 @@ fn replace_font_in_da(da: &str, new_font: &str) -> String {
     }
 }
 
+// 把文字颜色写进默认外观串：替换已有的填充色操作符 `rg` 和描边色操作符 `RG`，没有就加上。
+// `text_color` 没给或解析不了时，只去掉首尾空白就返回。
 fn apply_text_color_to_da(da: &str, text_color: Option<&str>) -> String {
     let Some(text_color) = text_color else {
         return da.trim().to_string();
@@ -188,6 +185,7 @@ fn apply_text_color_to_da(da: &str, text_color: Option<&str>) -> String {
     }
 }
 
+// 从正则的三个捕获组里取出颜色分量，有一个不是数字就返回 `None`。
 fn parse_da_color_captures(caps: &regex::Captures) -> Option<(f32, f32, f32)> {
     Some((
         caps.get(1)?.as_str().parse().ok()?,
@@ -196,6 +194,7 @@ fn parse_da_color_captures(caps: &regex::Captures) -> Option<(f32, f32, f32)> {
     ))
 }
 
+// 默认外观串里的填充色（第一个 `rg`）；没有时退回描边色（`RG`），再没有就是黑色。
 fn extract_fill_color_from_da(da: &str) -> (f32, f32, f32) {
     if let Some(caps) = FILL_COLOR_CAPTURE.captures(da) {
         if let Some(color) = parse_da_color_captures(&caps) {
@@ -209,6 +208,34 @@ fn extract_fill_color_from_da(da: &str) -> (f32, f32, f32) {
         .unwrap_or((0.0, 0.0, 0.0))
 }
 
+/// FreeText 的边框色：只认默认外观串里的第一个 `rg`，没有就是“无边框色”。
+///
+/// WebViewer（12.2.1 实测）读 XFDF 和读 PDF 时都这样取边框色，`RG`、`g`、`k`、`sc` 一概不认。
+fn border_color_from_da(da: &str) -> Option<(f32, f32, f32)> {
+    FILL_COLOR_CAPTURE
+        .captures(da)
+        .and_then(|caps| parse_da_color_captures(&caps))
+}
+
+// 把 0.0 ~ 1.0 的三个分量写成 XFDF 用的 `#RRGGBB`（大写）。
+fn color_hex(color: &Color) -> String {
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        (color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (color.b.clamp(0.0, 1.0) * 255.0).round() as u8
+    )
+}
+
+/// 两个颜色是否相同（容差半级灰阶，默认外观串里的小数和十六进制颜色对得上就算相同）。
+fn color_close(rgb: (f32, f32, f32), color: &Color) -> bool {
+    [(rgb.0, color.r), (rgb.1, color.g), (rgb.2, color.b)]
+        .iter()
+        .all(|(a, b)| (a - b).abs() <= 0.5 / 255.0 + f32::EPSILON)
+}
+
+// 从默认外观串里读出文字颜色，写成 `#RRGGBB`。
+// 串里一个颜色操作符都没有时返回 `None`，调用方才能区分“写了黑色”和“没写颜色”这两种情况。
 fn parse_text_color_from_da_hex(da: &str) -> Option<String> {
     let (r, g, b) = extract_fill_color_from_da(da);
     if r == 0.0 && g == 0.0 && b == 0.0 {
@@ -223,6 +250,43 @@ fn parse_text_color_from_da_hex(da: &str) -> Option<String> {
     ))
 }
 
+/// PDFDocEncoding 的单个码位（PDF 32000-1 表 D.2）。没有定义的码位按 U+FFFD 处理。
+fn pdf_doc_encoding_char(byte: u8) -> char {
+    match byte {
+        0x00..=0x17 | 0x20..=0x7F => byte as char,
+        0x18 => '\u{02D8}', 0x19 => '\u{02C7}', 0x1A => '\u{02C6}', 0x1B => '\u{02D9}',
+        0x1C => '\u{02DD}', 0x1D => '\u{02DB}', 0x1E => '\u{02DA}',
+                0x80 => '\u{2022}', 0x81 => '\u{2020}', 0x82 => '\u{2021}', 0x83 => '\u{2026}',
+        0x84 => '\u{2014}', 0x85 => '\u{2013}', 0x86 => '\u{02C6}', 0x87 => '\u{2030}',
+        0x88 => '\u{2122}', 0x89 => '\u{2039}', 0x8A => '\u{203A}',
+        // 0xA0–0xFF 与 Latin-1 相同；0x1F 和 0x8B–0x9F 没有定义。
+        0xA0..=0xFF => byte as char,
+        _ => '\u{FFFD}',
+    }
+}
+
+/// 把没有 BOM 的 PDF 字节串解码成文本。
+///
+/// 顺序是：合法的 UTF-8 多字节序列 → UTF-8；否则按规范的 PDFDocEncoding；
+/// 都不行时保留字节并用 U+FFFD 代替解不出的部分。纯 ASCII 三种结果相同。
+pub(crate) fn decode_pdf_text_bytes(bytes: &[u8]) -> String {
+    if bytes.is_ascii() {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_string();
+    }
+    let mut text = String::with_capacity(bytes.len());
+    for &byte in bytes {
+        match byte {
+            0x00..=0x17 => text.push(byte as char),
+            0x18..=0xFF => text.push(pdf_doc_encoding_char(byte)),
+        }
+    }
+    text
+}
+
+// 默认外观串里的字号（`Tf` 前面那个数）。没有写、或者不是正数时按 12 算。
 fn parse_font_size_from_da(da: &str) -> f32 {
     FONT_SIZE_PATTERN
         .captures(da)
@@ -267,6 +331,8 @@ fn normalize_base_font_name(font_resource: &str) -> String {
     }
 }
 
+// 从 `defaultstyle` 串里读对齐方式：`text-align` 写的是 `center` 得 1，`right` 得 2，
+// 其余情况（包括没写）都是 0，也就是左对齐。
 fn parse_alignment_from_style(style: Option<&str>) -> i32 {
     let Some(style) = style else { return 0; };
 
@@ -287,13 +353,11 @@ fn parse_alignment_from_style(style: Option<&str>) -> i32 {
     0
 }
 
-/// Extract the text colour from a FreeText `defaultstyle` string.
+/// 从 FreeText 的 `defaultstyle` 串里取出文字颜色（`color:#4E7DE9`）。
 ///
-/// XFDF producers such as Acrobat often put the real text colour in
-/// `defaultstyle` (`color:#4E7DE9`) while writing a white `/DA`, because the
-/// appearance stream is expected to carry the colour. We render our own
-/// appearance stream, so the style colour has to win over that white `/DA`;
-/// otherwise the text is drawn white and looks missing.
+/// Acrobat 这类工具常常把真正的文字颜色写在 `defaultstyle` 里，同时把默认外观串（`/DA`）里的颜色写成白色，
+/// 因为它们指望外观流自己带上颜色。这里的外观流是库自己画的，所以要让样式里的颜色优先于 `/DA` 里的白色，
+/// 否则文字会被画成白色，看起来就像没有显示出来。
 fn parse_color_from_style(style: Option<&str>) -> Option<String> {
     let style = style?;
     for segment in style.split(';') {
@@ -348,6 +412,9 @@ impl GlyphPathBuilder {
     }
 }
 
+// ttf-parser 回调字形轮廓时用的“画笔”：直线写成 `l`，三次曲线写成 `c`。
+// 二次曲线（TrueType 字形用它）PDF 里没有对应命令，按标准的 2/3 公式换算成三次曲线。
+// 记住当前点和起点，是因为换算二次曲线要用当前点，闭合路径（`h`）后当前点要回到起点。
 impl OutlineBuilder for GlyphPathBuilder {
     fn move_to(&mut self, x: f32, y: f32) {
         self.path.push_str(&format!("{} {} m\n", x, y));
@@ -401,29 +468,60 @@ impl OutlineBuilder for GlyphPathBuilder {
 /// - 把 XFDF 注释导出到新的 PDF
 /// - 把 XFDF 注释合并到现有 PDF
 ///
+/// 创建它不需要任何参数，也不占文件句柄；一次调用结束后不保留状态，同一个实例可以反复使用。
+/// 导出时涉及的页面大小只在 [`with_page_size`](Self::with_page_size) 里设置。
+///
 /// # 示例
 ///
-/// ```no_run
+/// 写出一个带注释的 PDF，再读回来：
+///
+/// ```
 /// use pdfxml::{PdfAnnotationExporter, XfdfDocument};
 ///
-/// let doc = XfdfDocument::parse(r#"
-/// <?xml version="1.0" encoding="UTF-8" ?>
-/// <xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
-///   <annots>
-///     <text page="0" rect="100,700,250,730">Hello</text>
-///   </annots>
-/// </xfdf>
-/// "#)?;
+/// let doc = XfdfDocument::parse(r##"<xfdf xmlns="http://ns.adobe.com/xfdf/">
+///   <annots><square page="0" rect="100,600,300,750" color="#FF0000"/></annots>
+/// </xfdf>"##)?;
+/// # let output = std::env::temp_dir().join(format!("pdfxml-doctest-{}.pdf", std::process::id()));
+/// # let output = output.as_path();
 ///
 /// let mut exporter = PdfAnnotationExporter::new();
-/// exporter.export_to_new_pdf(&doc, std::path::Path::new("output.pdf"))?;
-/// # Ok::<(), pdfxml::PdfXmlError>(())
+/// exporter.export_to_new_pdf(&doc, output)?;
+///
+/// let report = exporter.load_annotations_from_pdf_with_report(output)?;
+/// assert_eq!(report.document.annotations.len(), 1);
+    /// assert!(report.skipped.is_empty());
+    /// # let _ = std::fs::remove_file(output);
+    /// # Ok::<(), pdfxml::PdfXmlError>(())
 /// ```
 pub struct PdfAnnotationExporter {
     // 默认页面大小。创建“新 PDF”时会用到它。
     // 目前默认值接近 A4（595 x 842 point）。
     page_size: (f64, f64),
     pending_link_destinations: Vec<(lopdf::ObjectId, usize)>,
+}
+
+/// 读 PDF 时被跳过的一条注释。
+///
+/// 跳过不代表整个文件读不了：其他注释照常返回，这里逐条列出没读进来的那些和原因。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedAnnotation {
+    /// 这条注释所在的页，从 0 开始。
+    pub page: usize,
+    /// PDF 注释字典里的 `/Subtype`，读不到时是 `"未知"`。
+    pub subtype: String,
+    /// 注释名（`/NM`），只有类型不支持时才读。
+    pub name: Option<String>,
+    /// 跳过原因，一句给人看的中文说明。
+    pub reason: String,
+}
+
+/// [`PdfAnnotationExporter::load_annotations_from_pdf_with_report`] 的结果。
+#[derive(Debug, Clone)]
+pub struct PdfReadReport {
+    /// 读出来的注释，都在 [`annotations`](XfdfDocument::annotations) 里，页码已换算成从 0 开始。
+    pub document: XfdfDocument,
+    /// 没读进来的注释，按在 PDF 里出现的顺序排列。全部读进来时是空的。
+    pub skipped: Vec<SkippedAnnotation>,
 }
 
 impl Default for PdfAnnotationExporter {
@@ -433,10 +531,9 @@ impl Default for PdfAnnotationExporter {
 }
 
 impl PdfAnnotationExporter {
-    /// 创建一个导出器。
+    /// 创建一个导出器，页面大小为 A4（595 × 842 磅）。
     ///
-    /// 你可以把它理解成“准备好一个负责写 PDF 的工具对象”。
-    /// 后面无论是新建 PDF，还是合并到已有 PDF，都会通过它来完成。
+    /// 这个大小只用于导出器**自己新建**的页面；合并到已有 PDF 时，原有页面保持原来的大小。
     ///
     /// # 示例
     ///
@@ -453,17 +550,17 @@ impl PdfAnnotationExporter {
         }
     }
 
-    #[allow(dead_code)]
-    /// 创建一个自定义页面大小的导出器。
+    /// 创建一个自定义页面大小的导出器，单位是 PDF 磅（1 磅 = 1/72 英寸，Letter 是 616 × 792）。
     ///
-    /// 当你不是用默认页面尺寸时，可以用这个函数覆盖宽高。
+    /// 和 [`new`](Self::new) 一样，只影响导出器新建的页面：导出到新 PDF 时的全部页面，
+    /// 以及合并时因为 XFDF 页码超出原 PDF 而补建的页面。原 PDF 已有的页面不会被缩放或改写。
     ///
     /// # 示例
     ///
     /// ```
     /// use pdfxml::PdfAnnotationExporter;
     ///
-    /// let exporter = PdfAnnotationExporter::with_page_size(595.0, 842.0);
+    /// let exporter = PdfAnnotationExporter::with_page_size(616.0, 792.0);
     /// let _ = exporter;
     /// ```
     pub fn with_page_size(width: f64, height: f64) -> Self {
@@ -555,20 +652,16 @@ impl PdfAnnotationExporter {
     }
 
     fn build_freetext_render_spec(annotation: &FreeTextAnnotation) -> Option<FreeTextRenderSpec> {
-        // 这个函数先把 FreeText 需要的关键信息整理好，
-        // 可以把它理解成“先准备好绘图说明书”。
-        // 后面真正生成 PDF 外观流时，就只管照着这份说明书去画。
-        // 先把 FreeText 真正渲染时需要的关键信息整理出来，
-        // 这样后面的“生成西文 AP / 生成中文 AP”就不用重复判断一遍。
+        // 把 FreeText 画出来需要的信息先整理好：文字内容、带文字色的默认外观串、对齐方式、是不是中日韩文字。
+        // 后面生成西文外观流和中文外观流时都只看这份说明。
         let base = &annotation.base;
         let contents = base.contents.as_ref()?.trim().to_string();
         if contents.is_empty() {
             return None;
         }
 
-        // TextColor is authoritative. Acrobat's DA often carries white while the
-        // real colour lives in defaultstyle, so prefer the style colour over the
-        // `/C` annotation colour (which is the FreeText *background*).
+        // 文字色先看 TextColor，再看 defaultstyle 里的 color:。不看注释主色 `/C`：
+        // FreeText 上它是填充色（背景），不是文字色；而且 Acrobat 常把 `/DA` 写成白色、真正的文字色放在 defaultstyle 里。
         let style_color = parse_color_from_style(annotation.default_style.as_deref());
         let preferred_text_color = annotation
             .text_color
@@ -581,40 +674,92 @@ impl PdfAnnotationExporter {
         };
         let is_cjk = contains_chinese(&contents);
 
-        // DA 可以理解成“默认文字外观说明”。
-        // 这里会尽量把字体、字号、颜色整理成后面好直接使用的形式。
-        // CJK text must reference a font viewers can resolve while editing.
-        // `/F0` only exists in the page resources (and with a GBK encoding that
-        // cannot represent our UTF-16 /Contents), so regenerate-safe output uses
-        // the standard, non-embedded STSong-Light CID font instead.
-        let base_da = if let Some(da) = &annotation.default_appearance {
-            if is_cjk {
-                replace_font_in_da(da, "/STSong-Light")
-            } else {
-                da.trim().to_string()
-            }
-        } else if is_cjk {
-            "/STSong-Light 12 Tf".to_string()
-        } else {
-            "/Helvetica 12 Tf".to_string()
-        };
-
+        // 这里的 da 只给外观流画文字用：文字色已经放进去了。
+        // 写进注释字典的 `/DA` 不带文字色，见 `build_freetext_annotation`。
         Some(FreeTextRenderSpec {
             contents,
-            // 这里的 da 已经是最后要使用的版本，
-            // 里面的字体、字号、颜色都已经按规则处理过了。
-            da: apply_text_color_to_da(&base_da, preferred_text_color),
+            da: apply_text_color_to_da(&Self::freetext_base_da(annotation, is_cjk), preferred_text_color),
             align,
             is_cjk,
         })
+    }
+
+    /// 写进 PDF `/DA` 的字符串：输入的默认外观串原样保留（包括颜色算子），只有中日韩文字才换字体。
+    fn freetext_base_da(annotation: &FreeTextAnnotation, is_cjk: bool) -> String {
+        let default_appearance = annotation
+            .default_appearance
+            .as_deref()
+            .filter(|da| !da.trim().is_empty());
+        // 中日韩文字必须引用一个阅读器重新生成外观时也找得到的字体。页面资源里的 `/F0` 不行：
+        // 它带的是 GBK 编码，表示不了写进 `/Contents` 的 UTF-16 文本。所以用标准的不嵌入字体 STSong-Light。
+        match default_appearance {
+            Some(da) if is_cjk => replace_font_in_da(da, "/STSong-Light"),
+            Some(da) => da.trim().to_string(),
+            None if is_cjk => "/STSong-Light 12 Tf".to_string(),
+            None => "/Helvetica 12 Tf".to_string(),
+        }
+    }
+
+    /// FreeText 写进 PDF 的 `/DS`，以及是否还需要 `/TextColor`（WebViewer 自己的扩展键）。
+    ///
+    /// WebViewer 读 PDF 时的文字色是 `/TextColor` → `/DS` 的 `color:` → `/DA` 的 `rg` → 黑色，
+    /// 和它读 XFDF 时的优先级一致（`TextColor` 属性压过默认样式），也就是模型里 `text_color` 的优先级。
+    ///
+    /// `/DA` 里的 `rg` 是边框色，不能再借它传文字色，所以：
+    /// - 默认样式里没有文字色、按上面的顺序回退也得不到它时，补进 `/DS`（Acrobat 也认 `color:`）；
+    /// - 默认样式里有、但和 `text_color` 不一致时，只能用 `/TextColor` 压过去。
+    fn build_freetext_ds(annotation: &FreeTextAnnotation, da: &str) -> (Option<String>, Option<Color>) {
+        let style = annotation.default_style.as_deref();
+        let style_color = parse_color_from_style(style).and_then(|hex| Color::from_hex(&hex));
+        let Some(text_color) = annotation.text_color.as_deref().and_then(Color::from_hex) else {
+            return (annotation.default_style.clone(), None);
+        };
+        if let Some(style_color) = style_color {
+            let conflicts = !color_close((style_color.r, style_color.g, style_color.b), &text_color);
+            return (annotation.default_style.clone(), conflicts.then_some(text_color));
+        }
+        let fallback = border_color_from_da(da).unwrap_or((0.0, 0.0, 0.0));
+        if color_close(fallback, &text_color) {
+            return (annotation.default_style.clone(), None);
+        }
+        let property = format!("color: {};", color_hex(&text_color));
+        let style = match style {
+            Some(existing) if !existing.trim().is_empty() => {
+                let existing = existing.trim_end().trim_end_matches(';').trim_end();
+                format!("{existing}; {property}")
+            }
+            _ => property,
+        };
+        (Some(style), None)
+    }
+
+    /// FreeText 最终写进 PDF 的 `/DA`，以及外观里边框和引出线用的颜色（`None` 表示不画）。
+    ///
+    /// 边框色只认默认外观串里的第一个 `rg`，没有就不画边框。WebViewer 没有边框色时也不画
+    /// （只有同时给了填充色 `color` 时它把填充色当边框色，和底色同色，看不出来）。
+    /// 引出线例外：没有边框色的引出线看不见，所以按文字色 → 填充色 → 黑色取一个，
+    /// 并写进 `/DA`，让 WebViewer 读到的边框色和外观流里画的一致。
+    fn freetext_border(
+        annotation: &FreeTextAnnotation,
+        base_da: &str,
+        spec: Option<&FreeTextRenderSpec>,
+    ) -> (String, Option<(f32, f32, f32)>) {
+        if let Some(rgb) = border_color_from_da(base_da) {
+            return (base_da.to_string(), Some(rgb));
+        }
+        if annotation.callout.is_none() {
+            return (base_da.to_string(), None);
+        }
+        let rgb = spec
+            .map(|s| extract_fill_color_from_da(&s.da))
+            .or_else(|| annotation.base.color.as_deref().and_then(Color::from_hex).map(|c| (c.r, c.g, c.b)))
+            .unwrap_or((0.0, 0.0, 0.0));
+        (format!("{} {} {} rg {}", rgb.0, rgb.1, rgb.2, base_da), Some(rgb))
     }
     // 这里专门负责“公共字段”。
     // 也就是说，只要大多数注释都会有的字段，
     // 比如位置、名字、内容、颜色、日期，就统一在这里写进 PDF。
     fn set_common_annotation_fields(dict: &mut lopdf::Dictionary, base: &AnnotationBase) {
-        // 这里专门负责“公共字段”。
-        // 也就是说，只要大多数注释都会有的字段，
-        // 比如位置、名字、内容、颜色、日期，就统一在这里写进 PDF。
         if let Some(r) = base.rect.as_ref() {
             dict.set("Rect", lopdf::Object::Array(vec![
                 lopdf::Object::Real(r.left as f32),
@@ -635,34 +780,20 @@ impl PdfAnnotationExporter {
         // 在 PDF 里，它要写到 `NM` 字段里。
         // 之后如果有 Popup 要找到它，或者我们想把 PDF 再导回 XFDF，
         // 都要靠这个名字，所以这里不能省略。
+        // 没有 BOM 的字节串按规范是 PDFDocEncoding；非 ASCII 文本一律写成带 BOM 的 UTF-16BE，
+        // 日文、韩文和带重音的字母才不会在规范的阅读器里变成乱码。
         if let Some(name) = &base.name {
-            if contains_chinese(name) {
-                dict.set("NM", lopdf::Object::String(to_utf16be(name), lopdf::StringFormat::Hexadecimal));
-            } else {
-                dict.set("NM", lopdf::Object::String(name.clone().into_bytes(), lopdf::StringFormat::Literal));
-            }
+            dict.set("NM", pdf_text_string(name));
         }
 
         if let Some(c) = &base.contents {
-            if contains_chinese(c) {
-                dict.set("Contents", lopdf::Object::String(to_utf16be(c), lopdf::StringFormat::Hexadecimal));
-            } else {
-                dict.set("Contents", lopdf::Object::String(c.clone().into_bytes(), lopdf::StringFormat::Literal));
-            }
+            dict.set("Contents", pdf_text_string(c));
         }
         if let Some(t) = &base.title {
-            if contains_chinese(t) {
-                dict.set("T", lopdf::Object::String(to_utf16be(t), lopdf::StringFormat::Hexadecimal));
-            } else {
-                dict.set("T", lopdf::Object::String(t.clone().into_bytes(), lopdf::StringFormat::Literal));
-            }
+            dict.set("T", pdf_text_string(t));
         }
         if let Some(s) = &base.subject {
-            if contains_chinese(s) {
-                dict.set("Subj", lopdf::Object::String(to_utf16be(s), lopdf::StringFormat::Hexadecimal));
-            } else {
-                dict.set("Subj", lopdf::Object::String(s.clone().into_bytes(), lopdf::StringFormat::Literal));
-            }
+            dict.set("Subj", pdf_text_string(s));
         }
 
         if let Some(cs) = &base.color {
@@ -703,6 +834,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 每种注释都有的部分：`/Type /Annot`、按注释种类写的 `/Subtype`，再加上公共字段。
     fn build_base_annotation_dict(annotation: &Annotation) -> lopdf::Dictionary {
         let subtype = match annotation {
             Annotation::Text(_) => "Text",
@@ -736,18 +868,10 @@ impl PdfAnnotationExporter {
     // 2. 选字体和颜色
     // 3. 把文字画进这个框里
     fn build_text_ap_stream(spec: &FreeTextRenderSpec, rect: Option<&Rect>) -> lopdf::Object {
-        // AP 可以理解成“这条注释真正画出来长什么样”。
-        // 对普通西文文字来说，这里做的事情就是：
-        // 1. 算出一个框
-        // 2. 选字体和颜色
-        // 3. 把文字画进这个框里
-        // 这是“普通西文文本”的 AP 生成方式。
-        // 思路比较直接：算出一个框，在里面用 Helvetica 把文字写进去。
+        // 字体取默认外观串里写的那个；字号没有或无效时按 12 算。
         let font_size = parse_font_size_from_da(&spec.da);
-        // 让 AP 里的字体资源名和 DA 保持一致，避免阅读器优先显示 AP 时字体跑偏。
-        // 这里故意让 AP 里使用的字体名字和 DA 里写的一样。
-        // 很多 PDF 阅读器显示 FreeText 时，会优先看 AP。
-        // 如果 AP 里的字体和 DA 不一样，最后显示出来的字就会跑偏。
+        // 外观流里的字体资源名必须和 `/DA` 里的一致：阅读器显示 FreeText 时优先看外观流，
+        // 两边字体不一样，显示出来的字就会和再次编辑时不一样。
         let font_resource = parse_font_resource_name_from_da(&spec.da)
             .unwrap_or_else(|| "Helvetica".to_string());
         let base_font = normalize_base_font_name(&font_resource);
@@ -822,8 +946,8 @@ impl PdfAnnotationExporter {
     }
 
     fn build_cjk_ap_stream(spec: &FreeTextRenderSpec, rect: Option<&Rect>) -> Result<lopdf::Object> {
-        // 中文这条路不能简单依赖 Helvetica 直接写字，
-        // 所以这里改成“拿到字体字形轮廓，然后把每个字真正画出来”。
+        // 标准 14 款字体里没有中文字形，所以不走“用字体写字”那条路，
+        // 而是取出系统中文字体的字形轮廓，把每个字当成路径填出来。阅读器不需要装这款字体。
         let (font_path, font_bytes) = Self::load_chinese_font_bytes()?;
         let face = Self::parse_chinese_face(&font_path, &font_bytes)?;
         let font_size = parse_font_size_from_da(&spec.da);
@@ -913,6 +1037,8 @@ impl PdfAnnotationExporter {
             .map_err(|e| PdfXmlError::PdfProcessing(format!("解码 stamp 图片失败: {}", e)))
     }
 
+    // 图章注释的外观流。`imagedata` 是 data URL（base64 编码的图片）时，把图片嵌进 PDF，
+    // 作为图像 XObject，透明通道拆成单独的 `/SMask`。没有图片数据或没有矩形时不生成外观。
     fn build_stamp_ap_stream(
         &self,
         document: &mut lopdf::Document,
@@ -990,6 +1116,8 @@ impl PdfAnnotationExporter {
 
         Ok(Some(lopdf::Object::Stream(lopdf::Stream::new(stream_dict, content.into_bytes()))))
     }
+    // 方框注释的外观流。边框往里缩半个线宽，线正好压在 `/Rect` 的边界上；有填充色时一并填充。
+    // 没有矩形就不生成外观。
     fn build_square_ap_stream(annotation: &SquareAnnotation) -> Option<lopdf::Object> {
         let rect = annotation.base.rect.as_ref()?;
         let width = ((rect.right - rect.left).abs() as f32).max(1.0);
@@ -1004,18 +1132,26 @@ impl PdfAnnotationExporter {
             b: 0.204,
         });
 
+        let fill = annotation.interior_color.as_deref().and_then(Color::from_hex);
+        let paint = match (&fill, line_width > 0.0) {
+            (Some(_), true) => "B",
+            (Some(_), false) => "f",
+            (None, true) => "S",
+            (None, false) => "n",
+        };
         let content = format!(
-            "q\n{} {} {} RG\n{} w\n{}{} {} {} {} re\n{}\nQ\n",
+            "q\n{} {} {} RG\n{}{} w\n{}{} {} {} {} re\n{}\nQ\n",
             color.r,
             color.g,
             color.b,
+            fill.as_ref().map(|c| format!("{} {} {} rg\n", c.r, c.g, c.b)).unwrap_or_default(),
             line_width,
             Self::border_dash_commands(&annotation.base),
             inset,
             inset,
             draw_width,
             draw_height,
-            if line_width > 0.0 { "S" } else { "n" },
+            paint,
         );
 
         let stream_dict = lopdf::Dictionary::from_iter(vec![
@@ -1042,6 +1178,8 @@ impl PdfAnnotationExporter {
         Some(lopdf::Object::Stream(lopdf::Stream::new(stream_dict, content.into_bytes())))
     }
 
+    // 圆注释的外观流。PDF 里没有画椭圆的命令，这里用四段三次贝塞尔曲线拼出来，
+    // 系数 0.5523 是让曲线最接近圆弧的经验值。外接矩形不是正方形时画出来是椭圆。
     fn build_circle_ap_stream(annotation: &CircleAnnotation) -> Option<lopdf::Object> {
         let rect = annotation.base.rect.as_ref()?;
         let width = ((rect.right - rect.left).abs() as f32).max(1.0);
@@ -1098,9 +1236,12 @@ impl PdfAnnotationExporter {
         Some(lopdf::Object::Stream(lopdf::Stream::new(stream_dict, content.into_bytes())))
     }
 
+    // 画线段端点的小图形：开箭头、闭合箭头、方块、圆、菱形、短横线、斜杠。
+    //
+    // `(tip_x, tip_y)` 是端点的位置，`(base_x, base_y)` 是线上另一点，两点决定朝向。
+    // `R` 开头的样式（反向箭头）把朝向反过来之后按对应的普通样式画；不认识的样式按开箭头画。
     fn build_arrowhead_path(tip_x: f32, tip_y: f32, base_x: f32, base_y: f32, size: f32, style: &str) -> Option<String> {
-        // 这里专门负责生成线段端点的小图形，比如箭头、方块、圆点。
-        // 返回的是一小段 PDF path 命令，最后会拼进 line 的 AP 里。
+        // 返回一小段 PDF 路径命令，由调用方拼进外观流。
         let style = style.trim();
         if style.is_empty() || style.eq_ignore_ascii_case("None") {
             return None;
@@ -1187,6 +1328,8 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 直线注释的外观流：起点到终点的一条线段，两端再画端点样式（`head` 在起点，`tail` 在终点）。
+    // 线宽为 0 时线和端点图形都不画。没有矩形、起点或终点时不生成外观。
     fn build_line_ap_stream(annotation: &LineAnnotation) -> Option<lopdf::Object> {
         let rect = annotation.base.rect.as_ref()?;
         let width = ((rect.right - rect.left).abs() as f32).max(1.0);
@@ -1234,6 +1377,8 @@ impl PdfAnnotationExporter {
         Some(lopdf::Object::Stream(lopdf::Stream::new(stream_dict, content.into_bytes())))
     }
 
+    // 多边形和折线共用的外观流。多边形会闭合路径，并且只有多边形才用填充色，折线不填充。
+    // 顶点不是成对的坐标时不生成外观。
     fn build_polygon_ap_stream(annotation: &PolygonAnnotation) -> Option<lopdf::Object> {
         let rect = annotation.base.rect.as_ref()?;
         let width = ((rect.right - rect.left).abs() as f32).max(1.0);
@@ -1265,14 +1410,25 @@ impl PdfAnnotationExporter {
             path.push_str("h\n");
         }
 
+        let fill = (annotation.is_closed)
+            .then(|| annotation.interior_color.as_deref())
+            .flatten()
+            .and_then(Color::from_hex);
+        let paint = match (&fill, annotation.width > 0.0) {
+            (Some(_), true) => "B",
+            (Some(_), false) => "f",
+            (None, true) => "S",
+            (None, false) => "n",
+        };
         let content = format!(
-            "q\n{} {} {} RG\n{} w\n{}{}\nQ\n",
+            "q\n{} {} {} RG\n{}{} w\n{}{}\nQ\n",
             stroke.r,
             stroke.g,
             stroke.b,
+            fill.as_ref().map(|c| format!("{} {} {} rg\n", c.r, c.g, c.b)).unwrap_or_default(),
             annotation.width,
             path,
-            if annotation.width > 0.0 { "S" } else { "n" }
+            paint
         );
 
         let stream_dict = lopdf::Dictionary::from_iter(vec![
@@ -1292,12 +1448,11 @@ impl PdfAnnotationExporter {
     }
 
 
-    /// Default resources for a FreeText annotation's `/DA`.
+    /// FreeText 的默认资源 `/DR`。`/DA` 里写到的字体要能在这里找到，阅读器才会用它来重新生成外观
+    ///（找不到就去页面资源里找，再找不到就用自己的默认字体）。
     ///
-    /// `/DA` names fonts that viewers resolve through the annotation's `/DR`
-    /// (and only then page resources). Making the font explicit means the
-    /// editor can rebuild the appearance from `/Contents` without losing the
-    /// glyphs or falling back to size 0.
+    /// 中日韩文字配一个 STSong-Light 的 Type0 字体，编码是 UniGB-UCS2-H，能表示 UTF-16 写的 `/Contents`；
+    /// 其他文字按标准 14 款字体声明，不嵌入字体文件。
     fn build_freetext_dr(da: &str, is_cjk: bool) -> lopdf::Dictionary {
         let resource_name =
             parse_font_resource_name_from_da(da).unwrap_or_else(|| "Helvetica".to_string());
@@ -1372,21 +1527,11 @@ impl PdfAnnotationExporter {
         dr
     }
 
-    /// Build the `/RC` rich-text payload viewers fall back to when they
-    /// regenerate a FreeText appearance.
+    /// 生成富文本片段（`<span>`）用的 CSS：字体、字号、颜色。
     ///
-    /// Without `/RC`, Acrobat and several other viewers rebuild the appearance
-    /// from `/Contents` + `/DA`. Our `/Contents` is stored as UTF-16BE while
-    /// `/DA` typically references a GBK-encoded page font, so the rebuilt text
-    /// comes out blank — clicking the annotation makes it disappear. `/RC`
-    /// gives them a Unicode source they can render, which is exactly what
-    /// Acrobat itself writes for FreeText annotations.
-    /// CSS for the generated rich-text runs.
-    ///
-    /// Some viewers (WPS among them) read a FreeText editor's text from `/RC`
-    /// and lose the run when it carries no font size — the editor then reports
-    /// size 0.0 and paints nothing. Spelling the style out keeps the run
-    /// visible after the annotation is activated.
+    /// 有的阅读器（比如 WPS）从 `/RC` 里读 FreeText 的编辑内容，片段没写字号就会把这一段弄丢，
+    /// 编辑器里显示字号 0.0、什么都画不出来。所以字号一定要写出来：
+    /// 先看 `defaultstyle`，再看默认外观串，都没有时是 12。
     fn build_freetext_rich_text_style(annotation: &FreeTextAnnotation) -> String {
         let mut style = String::new();
 
@@ -1452,6 +1597,13 @@ impl PdfAnnotationExporter {
         style
     }
 
+    /// FreeText 的 `/RC`（富文本内容）。阅读器自己重新生成外观、或者用户双击进入编辑时会读它。
+    ///
+    /// 没有 `/RC` 时，Acrobat 等阅读器只用 `/Contents` 加 `/DA` 重画，字体对不上时文字会变成空白
+    ///（点一下注释，文字就消失了）。`/RC` 给出一份带样式的 Unicode 文本，Acrobat 自己写 FreeText 时也会带这个字段。
+    ///
+    /// XFDF 里带了富文本（`contents-richtext`）就原样使用；否则用纯文本正文生成，每行一个 `<p>`。
+    /// 没有正文也没有富文本时返回 `None`。
     fn build_freetext_rich_text(annotation: &FreeTextAnnotation) -> Option<String> {
         if let Some(rich) = annotation.base.extra.get("contents-richtext") {
             return Some(rich.clone());
@@ -1490,50 +1642,51 @@ impl PdfAnnotationExporter {
         Some(body)
     }
 
+    /// 组装 FreeText 的 PDF 字典，顺序是：公共字段 → 背景色 → `/DS` 与 `/TextColor`（文字色）→
+    /// `/RC`（富文本）→ `/DA`、`/DR` 与边框色 → 引出线、内边距 → 外观流。边框字段（`/BS`）由调用方随后写入。
     fn build_freetext_annotation(
         &self,
         document: &mut lopdf::Document,
         annotation: &FreeTextAnnotation,
     ) -> Result<lopdf::Dictionary> {
         let mut dict = Self::build_base_annotation_dict(&Annotation::FreeText(annotation.clone()));
-        // For FreeText, `/C` is the text-box background. The generic yellow
-        // default is meant for sticky notes; carrying it over turns a white-text
-        // annotation into an empty yellow box. Leave the fill unset unless the
-        // XFDF actually specified a colour.
+        // FreeText 的 `/C` 是文本框的背景色。公共字段在没写颜色时会补一个黄色，那是给便签用的默认值，
+        // 留在这里会把白字注释变成一个空黄的框。所以 XFDF 没写颜色时把 `/C` 去掉。
         if annotation.base.color.is_none() {
             dict.remove(b"C");
         }
-        if let Some(style) = &annotation.default_style {
-            dict.set("DS", lopdf::Object::String(style.clone().into_bytes(), lopdf::StringFormat::Literal));
+
+        let spec = Self::build_freetext_render_spec(annotation);
+        let is_cjk = spec.as_ref().map(|s| s.is_cjk).unwrap_or(false);
+        // WebViewer 读 PDF 时把 `/DA` 的 `rg` 当作边框色（见 `border_color_from_da`），文字色另走
+        // `/DS` 的 `color:`。以前把文字色写进 `/DA`，所有自由文本的边框都跟着变成了文字色。
+        let base_da = Self::freetext_base_da(annotation, is_cjk);
+        let (default_style, text_color_key) = Self::build_freetext_ds(annotation, &base_da);
+        if let Some(style) = default_style {
+            dict.set("DS", lopdf::Object::String(style.into_bytes(), lopdf::StringFormat::Literal));
+        }
+        if let Some(color) = text_color_key {
+            dict.set("TextColor", lopdf::Object::Array(color.to_pdf_array()));
         }
 
-        // Annotations are printable by default in most authoring tools; without
-        // the Print bit (4) they can also be skipped by viewers that honour it.
+        // 多数标注工具写出的注释默认可打印。不带打印位（4）的话，严格按标志位行事的阅读器会跳过它。
         let flags = annotation.base.flags | 4;
         dict.set("F", lopdf::Object::Integer(flags as i64));
 
-        // Only synthesize when the source XFDF did not carry its own rich text;
-        // an explicit contents-richtext was already written by the common fields.
+        // 源 XFDF 自带富文本时用它（公共字段已经写进了 `/RC`）；没带时才用纯文本正文生成一份。
         if !annotation.base.extra.contains_key("contents-richtext") {
             if let Some(rich) = Self::build_freetext_rich_text(annotation) {
                 dict.set("RC", pdf_text_string(&rich));
             }
         }
 
-        let spec = Self::build_freetext_render_spec(annotation);
-        let da = spec.as_ref().map(|s| s.da.clone()).unwrap_or_else(|| {
-            apply_text_color_to_da(annotation.default_appearance.as_deref().unwrap_or("/Helvetica 12 Tf"), annotation.text_color.as_deref())
-        });
+        let (da, stroke) = Self::freetext_border(annotation, &base_da, spec.as_ref());
         dict.set("DA", pdf_text_string(&da));
-        // `/DA` font names are resolved against the annotation's own `/DR`
-        // first. Without it, viewers that do not fall back to page resources
-        // (WPS among them) open the editor with an unknown font and size 0.
+        // `/DA` 里的字体名先在注释自己的 `/DR` 里找。不写 `/DR` 的话，
+        // 不退回页面资源里找的阅读器（比如 WPS）打开编辑器时字体会不认识、字号是 0。
         dict.set(
             "DR",
-            lopdf::Object::Dictionary(Self::build_freetext_dr(
-                &da,
-                spec.as_ref().map(|s| s.is_cjk).unwrap_or(false),
-            )),
+            lopdf::Object::Dictionary(Self::build_freetext_dr(&da, is_cjk)),
         );
         dict.set("Q", lopdf::Object::Integer(spec.as_ref().map(|s| s.align).unwrap_or(annotation.align) as i64));
         if let Some(fringe) = &annotation.fringe { dict.set("RD", lopdf::Object::Array(fringe.to_pdf_array())); }
@@ -1544,9 +1697,19 @@ impl PdfAnnotationExporter {
         if annotation.callout.is_some() || annotation.head_style != LineEndingStyle::None {
             dict.set("LE", lopdf::Object::Name(annotation.head_style.name().as_bytes().to_vec()));
         }
+        // 边框只在线宽大于 0、并且有边框色时才画（和 WebViewer 的判断一致）；
+        // 其余没有引出线、内边距和透明度的自由文本只画文字。
+        let border = annotation.width > 0.0 && stroke.is_some();
         let ap_stream = if annotation.callout.is_some() || annotation.fringe.is_some()
-            || annotation.width > 0.0 || annotation.base.opacity != 1.0 {
-            Self::build_freetext_appearance(document, &mut dict, annotation, spec.as_ref())?
+            || border || annotation.base.opacity != 1.0 {
+            // 内边距把矩形占满时画不出文字区域：只影响这一条注释，降级为不写外观并告警，
+            // 注释本身的属性照常写入。字体等真正生成外观失败的错误照常上报，不悄悄吞掉。
+            if !Self::freetext_has_text_area(annotation) {
+                warn!("第 {} 页的一条 FreeText 未生成外观流: 内边距未留下有效文字区域", annotation.base.page + 1);
+                None
+            } else {
+                Self::build_freetext_appearance(document, &mut dict, annotation, spec.as_ref(), stroke)?
+            }
         } else if let Some(spec) = spec {
             Some(if spec.is_cjk { Self::build_cjk_ap_stream(&spec, annotation.base.rect.as_ref())? }
                 else { Self::build_text_ap_stream(&spec, annotation.base.rect.as_ref()) })
@@ -1564,7 +1727,15 @@ impl PdfAnnotationExporter {
         Ok(dict)
     }
 
-    /// 从指定 PDF 中读取注释并转换为 [`XfdfDocument`]。
+    /// 从指定 PDF 中读取注释并转换为 [`XfdfDocument`]。读不了的注释只写日志；
+    /// 需要把跳过的条目交给用户时用 [`Self::load_annotations_from_pdf_with_report`]。
+    ///
+    /// 只读注释：页面内容、表单字段都不转换。整个文件读进内存，原文件不会被修改。
+    ///
+    /// # 错误
+    ///
+    /// 文件打不开、PDF 结构读不了（例如页面对象或 `/Annots` 数组有问题）时返回错误。
+    /// 单条注释有问题不算错误：那条被跳过，其余照常返回。
     ///
     /// # 示例
     ///
@@ -1577,6 +1748,31 @@ impl PdfAnnotationExporter {
     /// # Ok::<(), pdfxml::PdfXmlError>(())
     /// ```
     pub fn load_annotations_from_pdf(&mut self, input_path: &Path) -> Result<XfdfDocument> {
+        self.load_annotations_from_pdf_with_report(input_path).map(|report| report.document)
+    }
+
+    /// 读 PDF 注释，同时返回被跳过的注释（页、类型、原因）。
+    ///
+    /// 和 [`load_annotations_from_pdf`](Self::load_annotations_from_pdf) 读的是同一批数据，
+    /// 区别只是把跳过的条目交还给调用方，方便在界面上提示“有几条注释没有导入”。
+    /// 表单控件（`Widget`）和不支持的类型（`FileAttachment`、`Redact` 等）都在 `skipped` 里。
+    ///
+    /// 个别 PDF 把交叉引用表的关键字和第一行数据写在同一行，严格按规范读会失败；
+    /// 库会在内存里兼容这种写法，不改动原文件，并写一条日志。
+    ///
+    /// # 示例
+    ///
+    /// ```no_run
+    /// use pdfxml::PdfAnnotationExporter;
+    ///
+    /// let mut exporter = PdfAnnotationExporter::new();
+    /// let report = exporter.load_annotations_from_pdf_with_report(std::path::Path::new("annotated.pdf"))?;
+    /// for skipped in &report.skipped {
+    ///     println!("第 {} 页的 {} 没有导入：{}", skipped.page + 1, skipped.subtype, skipped.reason);
+    /// }
+    /// # Ok::<(), pdfxml::PdfXmlError>(())
+    /// ```
+    pub fn load_annotations_from_pdf_with_report(&mut self, input_path: &Path) -> Result<PdfReadReport> {
         let document = reader::load_document(input_path)?;
 
         let mut xfdf_doc = XfdfDocument {
@@ -1586,19 +1782,23 @@ impl PdfAnnotationExporter {
             metadata: HashMap::new(),
             ..XfdfDocument::default()
         };
+        let mut skipped = Vec::new();
 
         for (page_number, page_id) in document.get_pages() {
-            let page_annotations = Self::read_annotations_from_page(&document, page_id, (page_number - 1) as usize)?;
+            let page_annotations = Self::read_annotations_from_page(&document, page_id, (page_number - 1) as usize, &mut skipped)?;
             xfdf_doc.annotations.extend(page_annotations);
         }
 
-        Ok(xfdf_doc)
+        Ok(PdfReadReport { document: xfdf_doc, skipped })
     }
 
+    // 读一页的 `/Annots`。单条注释读不了只记进 `skipped`，不让整页失败；
+    // `/Annots` 数组本身有问题、或者里面引用了取不到的对象时才返回错误。
     fn read_annotations_from_page(
         document: &lopdf::Document,
         page_id: lopdf::ObjectId,
         page_index: usize,
+        skipped: &mut Vec<SkippedAnnotation>,
     ) -> Result<Vec<Annotation>> {
         let page_obj = document.get_object(page_id)?;
         let page_dict = page_obj.as_dict()
@@ -1618,14 +1818,29 @@ impl PdfAnnotationExporter {
 
             match Self::annotation_from_pdf_dict(document, annot_dict, page_index) {
                 Ok(Some(annotation)) => annotations.push(annotation),
-                Ok(None) => {}
-                Err(err) => warn!("跳过第 {} 页的一条注释: {}", page_index + 1, err),
+                Ok(None) => {
+                    let subtype = annot_dict.get(b"Subtype").ok().and_then(|s| s.as_name().ok())
+                        .map(|n| String::from_utf8_lossy(n).to_string()).unwrap_or_else(|| "未知".into());
+                    let message = format!("不支持的注释类型: {}", subtype);
+                    warn!("跳过第 {} 页的一条注释: {}", page_index + 1, message);
+                    skipped.push(SkippedAnnotation { page: page_index, subtype, name: Self::dict_string(document, annot_dict, b"NM").unwrap_or(None), reason: message });
+                }
+                Err(err) => {
+                    let subtype = annot_dict.get(b"Subtype").ok().and_then(|s| s.as_name().ok())
+                        .map(|n| String::from_utf8_lossy(n).to_string()).unwrap_or_else(|| "未知".into());
+                    warn!("跳过第 {} 页的一条注释: {}", page_index + 1, err);
+                    skipped.push(SkippedAnnotation { page: page_index, subtype, name: None, reason: err.to_string() });
+                }
             }
         }
 
         Ok(annotations)
     }
 
+    // 把一条 PDF 注释字典转成 [`Annotation`]，按 `/Subtype` 分派。
+    //
+    // 返回 `Ok(None)` 表示类型不支持（没有 `/Subtype` 的对象也算），返回错误表示字段有问题，
+    // 这条注释读不了。两种情况都会被调用方记进 skipped。
     fn annotation_from_pdf_dict(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
@@ -1640,7 +1855,7 @@ impl PdfAnnotationExporter {
         let (border_style, dashes) = if matches!(subtype.as_str(), "FreeText" | "Square" | "Circle" | "Line" | "Polygon" | "PolyLine" | "Ink" | "Link") {
             Self::read_border_fields(document, dict)?
         } else { (None, None) };
-        let base = AnnotationBase {
+        let mut base = AnnotationBase {
             name: Self::dict_string(document, dict, b"NM")?,
             page,
             rect: Self::dict_rect(document, dict, b"Rect")?,
@@ -1657,6 +1872,7 @@ impl PdfAnnotationExporter {
             dashes,
             extra: Self::dict_string(document, dict, b"RC")?.map(|rich| HashMap::from([("contents-richtext".into(), rich)])).unwrap_or_default(),
         };
+        Self::read_review_fields(document, dict, &mut base.extra)?;
 
         let annotation = match subtype.as_str() {
             "Text" => Some(Annotation::Text(TextAnnotation {
@@ -1684,10 +1900,13 @@ impl PdfAnnotationExporter {
             "FreeText" => {
                 let default_style = Self::dict_string(document, dict, b"DS")?;
                 let default_appearance = Self::dict_string(document, dict, b"DA")?;
-                let text_color = default_appearance
-                    .as_deref()
-                    .and_then(parse_text_color_from_da_hex)
+                // 文字颜色：WebViewer 写的 /TextColor → 默认样式串里的 color → 默认外观串 → 注释主色。
+                let text_color = Self::dict_color(document, dict, b"TextColor")?
+                    .or_else(|| parse_color_from_style(default_style.as_deref()))
+                    .or_else(|| default_appearance.as_deref().and_then(parse_text_color_from_da_hex))
                     .or_else(|| base.color.clone());
+                let mut base = base;
+                base.extra.insert("_width-explicit".into(), "1".into());
                 Some(Annotation::FreeText(FreeTextAnnotation {
                     base,
                     default_style,
@@ -1707,6 +1926,7 @@ impl PdfAnnotationExporter {
             "Square" => Some(Annotation::Square(SquareAnnotation {
                 base,
                 width: Self::annotation_width(document, dict)?.unwrap_or(1.0),
+                interior_color: Self::dict_color(document, dict, b"IC")?,
             })),
             "Circle" => Some(Annotation::Circle(CircleAnnotation {
                 base,
@@ -1735,20 +1955,11 @@ impl PdfAnnotationExporter {
                     head_style,
                     tail_style,
                     width: Self::annotation_width(document, dict)?.unwrap_or(1.0),
+                    interior_color: Self::dict_color(document, dict, b"IC")?,
                 }))
             }
-            "Polygon" => Some(Annotation::Polygon(PolygonAnnotation {
-                base,
-                vertices: Self::dict_number_list(document, dict, b"Vertices")?.map(Self::numbers_to_vertices),
-                is_closed: true,
-                width: Self::annotation_width(document, dict)?.unwrap_or(1.0),
-            })),
-            "PolyLine" => Some(Annotation::Polygon(PolygonAnnotation {
-                base,
-                vertices: Self::dict_number_list(document, dict, b"Vertices")?.map(Self::numbers_to_vertices),
-                is_closed: false,
-                width: Self::annotation_width(document, dict)?.unwrap_or(1.0),
-            })),
+            "Polygon" => Some(Annotation::Polygon(Self::polygon_from_pdf(document, dict, base, true)?)),
+            "PolyLine" => Some(Annotation::Polygon(Self::polygon_from_pdf(document, dict, base, false)?)),
             "Ink" => Some(Annotation::Ink(InkAnnotation {
                 base,
                 ink_list: Self::dict_ink_list(document, dict, b"InkList")?.unwrap_or_default(),
@@ -1783,6 +1994,65 @@ impl PdfAnnotationExporter {
         Ok(annotation)
     }
 
+    /// 回复关系、状态和旋转。这里只读进 `extra`，XFDF 往返不丢；写回 PDF 的回复关联是后续工作。
+    fn read_review_fields(
+        document: &lopdf::Document,
+        dict: &lopdf::Dictionary,
+        extra: &mut HashMap<String, String>,
+    ) -> Result<()> {
+        if let Some(rotation) = Self::dict_integer(document, dict, b"Rot")?.filter(|r| *r != 0) {
+            extra.insert("rotation".into(), rotation.to_string());
+        }
+        if let Ok(irt) = dict.get(b"IRT") {
+            // /IRT 可能是指向父注释的引用，也可能是一份内嵌的父注释副本；两种都取它的 /NM。
+            let parent = Self::resolve_object(document, irt)?;
+            let name = match parent {
+                lopdf::Object::Dictionary(parent) => Self::dict_string(document, parent, b"NM")?,
+                other => Self::object_string(other),
+            };
+            if let Some(name) = name.filter(|n| !n.is_empty()) {
+                extra.insert("inreplyto".into(), name);
+            }
+        }
+        if let Some(reply_type) = Self::dict_name_or_string(document, dict, b"RT")? {
+            // WebViewer 判断分组用的是小写的 `group`（大小写敏感），PDF 规范里的名字是 `/Group`。
+            let reply_type = if reply_type == "Group" { "group".to_string() } else { reply_type };
+            extra.insert("replyType".into(), reply_type);
+        }
+        if let Some(state) = Self::dict_string(document, dict, b"State")? {
+            extra.insert("state".into(), state);
+        }
+        if let Some(model) = Self::dict_string(document, dict, b"StateModel")? {
+            extra.insert("statemodel".into(), model);
+        }
+        Ok(())
+    }
+
+    fn polygon_from_pdf(
+        document: &lopdf::Document,
+        dict: &lopdf::Dictionary,
+        base: AnnotationBase,
+        is_closed: bool,
+    ) -> Result<PolygonAnnotation> {
+        // PDF 里折线没有单独的端点字段，端点样式和直线一样放在 /LE（起点、终点）。
+        let (head_style, tail_style) = if is_closed {
+            (String::new(), String::new())
+        } else {
+            Self::line_ending_styles(document, dict)?
+        };
+        Ok(PolygonAnnotation {
+            base,
+            vertices: Self::dict_number_list(document, dict, b"Vertices")?.map(Self::numbers_to_vertices),
+            is_closed,
+            width: Self::annotation_width(document, dict)?.unwrap_or(1.0),
+            interior_color: Self::dict_color(document, dict, b"IC")?,
+            head_style: LineEndingStyle::from_name(&head_style).unwrap_or_default(),
+            tail_style: LineEndingStyle::from_name(&tail_style).unwrap_or_default(),
+        })
+    }
+
+    // 从图章注释的外观里把图片找出来，转回 XFDF 用的 data URL。
+    // 找不到图片、或者图片格式暂时不支持时返回 `Ok(None)` 并告警，图章本身照常读出来。
     fn stamp_image_data_from_annotation(document: &lopdf::Document, dict: &lopdf::Dictionary) -> Result<Option<String>> {
         let ap = match dict.get(b"AP") {
             Ok(obj) => Self::resolve_object(document, obj)?,
@@ -1802,6 +2072,8 @@ impl PdfAnnotationExporter {
         Self::stamp_image_data_from_ap_stream(document, normal_ap)
     }
 
+    // 在外观流（Form XObject）的资源里找图片。优先用名为 `Im0` 的那个（写 PDF 时用的就是这个名字）；
+    // 否则要恰好只有一张图片才用它，有多张时不替调用方挑。
     fn stamp_image_data_from_ap_stream(document: &lopdf::Document, ap_obj: &lopdf::Object) -> Result<Option<String>> {
         let ap_stream = match Self::resolve_object(document, ap_obj)? {
             lopdf::Object::Stream(stream) => stream,
@@ -1868,6 +2140,8 @@ impl PdfAnnotationExporter {
         Ok(None)
     }
 
+    // 把图像 XObject 重新编码成 PNG，写成 data URL。只支持 8 位 RGB 的图片，透明通道只认 8 位灰度的 `/SMask`；
+    // 其他格式（灰度、CMYK、16 位、带索引色……）直接跳过。
     fn image_data_url_from_xobject(document: &lopdf::Document, image_obj: &lopdf::Object) -> Result<Option<String>> {
         let image_stream = match Self::resolve_object(document, image_obj)? {
             lopdf::Object::Stream(stream) => stream,
@@ -1954,6 +2228,7 @@ impl PdfAnnotationExporter {
     }
 
 
+    // 读出 `/SMask` 透明通道每个像素的 alpha 值。只认和图片同尺寸的 8 位灰度图，对不上时返回 `None`。
     fn decode_smask_alpha(
         document: &lopdf::Document,
         smask_obj: &lopdf::Object,
@@ -2014,6 +2289,9 @@ impl PdfAnnotationExporter {
         Ok(Some(alpha))
     }
 
+    // ---- 读 PDF 字典的小工具。值常常是间接引用，所以每个都先顺着引用取到真正的对象。 ----
+
+    // 取到引用指向的对象；本来就不是引用就原样返回。
     fn resolve_object<'a>(document: &'a lopdf::Document, object: &'a lopdf::Object) -> Result<&'a lopdf::Object> {
         match object {
             lopdf::Object::Reference(id) => document.get_object(*id)
@@ -2022,6 +2300,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 对象是 PDF 名称（`/Highlight` 这种）时取出名字，去掉开头的斜杠。
     fn object_name(object: &lopdf::Object) -> Option<String> {
         match object {
             lopdf::Object::Name(name) => Some(String::from_utf8_lossy(name).to_string()),
@@ -2029,6 +2308,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 对象是字符串时解码成文本：带 BOM 的按 UTF-16BE，否则按 decode_pdf_text_bytes 的规则。名称也算字符串。
     fn object_string(object: &lopdf::Object) -> Option<String> {
         match object {
             lopdf::Object::String(bytes, _) => {
@@ -2039,7 +2319,7 @@ impl PdfAnnotationExporter {
                         .collect();
                     String::from_utf16(&utf16).ok()
                 } else {
-                    Some(String::from_utf8_lossy(bytes).to_string())
+                    Some(decode_pdf_text_bytes(bytes))
                 }
             }
             lopdf::Object::Name(name) => Some(String::from_utf8_lossy(name).to_string()),
@@ -2047,6 +2327,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 对象是整数或实数时取出数值。
     fn object_number(object: &lopdf::Object) -> Option<f64> {
         match object {
             lopdf::Object::Integer(v) => Some(*v as f64),
@@ -2055,6 +2336,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个文本字段。字段不存在时返回 `Ok(None)`；类型不对时同样是 `None`，不报错。
     fn dict_string(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<String>> {
         match dict.get(key) {
             Ok(obj) => Ok(Self::object_string(Self::resolve_object(document, obj)?)),
@@ -2062,6 +2344,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个“名称或字符串”的字段：先按名称读，不是名称再按字符串读。
     fn dict_name_or_string(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<String>> {
         match dict.get(key) {
             Ok(obj) => {
@@ -2072,6 +2355,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个整数字段（实数会被截断成整数）。
     fn dict_integer(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<i64>> {
         match dict.get(key) {
             Ok(obj) => Ok(Self::object_number(Self::resolve_object(document, obj)?).map(|v| v as i64)),
@@ -2079,6 +2363,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个数字字段。
     fn dict_number(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<f64>> {
         match dict.get(key) {
             Ok(obj) => Ok(Self::object_number(Self::resolve_object(document, obj)?)),
@@ -2086,6 +2371,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个布尔值字段。
     fn dict_bool(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<bool>> {
         match dict.get(key) {
             Ok(obj) => match Self::resolve_object(document, obj)? {
@@ -2096,6 +2382,8 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读一个数字数组字段。字段不存在时是 `None`；不是数组、或者里面有非数字和非有限数时返回错误，
+    // 这条注释会被跳过。
     fn dict_number_list(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<Vec<f64>>> {
         match dict.get(key) {
             Ok(obj) => {
@@ -2112,6 +2400,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读 `[左 下 右 上]` 形式的矩形。不足 4 个数时当作没有。
     fn dict_rect(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<Rect>> {
         let Some(values) = Self::dict_number_list(document, dict, key)? else {
             return Ok(None);
@@ -2127,6 +2416,8 @@ impl PdfAnnotationExporter {
         }))
     }
 
+    // 读 `[r g b]` 形式的颜色，写成 `#RRGGBB`。不足 3 个数时当作没有，所以灰度写法（1 个分量）读不出来；
+    // 只取前三个分量，所以 CMYK 写法（4 个分量）读出来的颜色是不对的。
     fn dict_color(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<String>> {
         let Some(values) = Self::dict_number_list(document, dict, key)? else {
             return Ok(None);
@@ -2142,6 +2433,7 @@ impl PdfAnnotationExporter {
         )))
     }
 
+    // 读墨迹注释的 `/InkList`：外层数组的每一项是一笔，写成 XFDF 里的 `x,y;x,y`。
     fn dict_ink_list(document: &lopdf::Document, dict: &lopdf::Dictionary, key: &[u8]) -> Result<Option<Vec<String>>> {
         match dict.get(key) {
             Ok(obj) => {
@@ -2160,6 +2452,8 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 读线宽：先看 `/BS` 字典里的 `/W`，没有时退回旧的 `/Border` 数组的第 3 个数。
+    // 两处都没有时返回 `None`，默认值由调用方按注释类型决定。
     fn annotation_width(document: &lopdf::Document, dict: &lopdf::Dictionary) -> Result<Option<f32>> {
         if let Ok(bs) = dict.get(b"BS") {
             let bs_dict = Self::resolve_object(document, bs)?.as_dict()
@@ -2182,6 +2476,7 @@ impl PdfAnnotationExporter {
         Ok(None)
     }
 
+    // 读 `/LE` 数组：第一个是起点（XFDF 的 `head`）的端点样式，第二个是终点（`tail`）的。没写就是两个空串。
     fn line_ending_styles(document: &lopdf::Document, dict: &lopdf::Dictionary) -> Result<(String, String)> {
         match dict.get(b"LE") {
             Ok(obj) => {
@@ -2195,6 +2490,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 弹窗的父注释名字：顺着 `/Parent` 找到父注释，取它的 `/NM`。
     fn popup_parent_name(document: &lopdf::Document, dict: &lopdf::Dictionary) -> Result<Option<String>> {
         let parent = match dict.get(b"Parent") {
             Ok(obj) => Self::resolve_object(document, obj)?,
@@ -2205,23 +2501,44 @@ impl PdfAnnotationExporter {
         Self::dict_string(document, parent_dict, b"NM")
     }
 
+    // 把数字数组写成逗号分隔的字符串（`coords` 用的形式）。
     fn numbers_to_csv(values: Vec<f64>) -> String {
-        values.into_iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",")
+        values.into_iter().map(crate::xfdf::format_number).collect::<Vec<_>>().join(",")
     }
 
+    // 把数字数组写成 XFDF 顶点的规范形式：`x,y x,y`，用空格分隔。
     fn numbers_to_vertices(values: Vec<f64>) -> String {
         Self::numbers_to_pairs(&values, " ")
     }
 
+    // 把数字两个一组写成 `x,y`，组之间用 `pair_separator` 分开。落单的最后一个数不写。
     fn numbers_to_pairs(values: &[f64], pair_separator: &str) -> String {
         values.chunks(2)
             .filter(|chunk| chunk.len() == 2)
-            .map(|chunk| format!("{},{}", chunk[0], chunk[1]))
+            .map(|chunk| format!("{},{}", crate::xfdf::format_number(chunk[0]), crate::xfdf::format_number(chunk[1])))
             .collect::<Vec<_>>()
             .join(pair_separator)
     }
 
     /// 把 XFDF 注释导出到一个新的 PDF 文件。
+    ///
+    /// 不需要原来的 PDF：按 [`XfdfDocument::total_pages`] 新建同样多的空白页，页面大小是 A4
+    /// （或 [`with_page_size`](Self::with_page_size) 设的值），每页左上角带一行 `Annotations - Page N`，
+    /// 注释写成 PDF 注释对象。`output_path` 已有文件时会被覆盖。
+    ///
+    /// 转换成 PDF 时做不到的事（表单字段、未实现的注释类型等）不会写进去，
+    /// 可以先用 [`XfdfDocument::pdf_conversion_warnings`] 查出来。
+    ///
+    /// # 错误
+    ///
+    /// 数据上的问题都在写文件之前检查出来，这类错误不会产生输出文件。常见的几种：
+    ///
+    /// - 页内链接指向的页在结果里不存在。新 PDF 的页数只按注释所在的页算，
+    ///   所以“只有第 1 页有注释、链接指向第 3 页”的 XFDF 会失败。
+    /// - 自由文本里有中文，但系统里找不到中文字体。默认在 Windows、macOS、Linux 的常见位置找，
+    ///   也可以用环境变量 `PDFXML_CJK_FONT` 指定字体文件。
+    ///
+    /// 写文件这一步本身出错（磁盘满、没有权限等）同样返回错误，但这时目标文件可能已经不完整。
     ///
     /// # 示例
     ///
@@ -2240,8 +2557,6 @@ impl PdfAnnotationExporter {
     /// # Ok::<(), pdfxml::PdfXmlError>(())
     /// ```
     pub fn export_to_new_pdf(&mut self, xfdf_doc: &XfdfDocument, output_path: &Path) -> Result<()> {
-        // 这种模式下，不依赖外部已有 PDF，
-        // 而是直接创建一个新的 PDF，把每一页的注释放进去。
         self.pending_link_destinations.clear();
         info!("创建新 PDF，共 {} 页", xfdf_doc.total_pages());
 
@@ -2351,12 +2666,19 @@ impl PdfAnnotationExporter {
             ))
         }
     }
-    // 这个函数的目标是：
-    // “保留原来的 PDF 内容，只把新的注释加进去”。
-    //
-    // 所以它不会像 `export_to_new_pdf` 那样从零开始建整份文档，
-    // 而是先打开原 PDF，再决定每一页该追加什么。
     /// 把 XFDF 注释合并到一个已有 PDF 中。
+    ///
+    /// 保留原 PDF 的全部内容和已有注释，只把 XFDF 里的注释加进去，结果写到 `output_path`。
+    /// `input_path` 只读不写，所以输出应当是另一个文件：写成同一路径时，保存中途出错会把原文件弄坏。
+    ///
+    /// - 原 PDF 已有的页：XFDF 里这一页的注释追加在页面原有注释的后面。
+    /// - XFDF 的页码超出原 PDF 页数：在文档末尾补建空白页来放这些注释，页面大小是 A4
+    ///   （或 [`with_page_size`](Self::with_page_size) 设的值），不会悄悄丢掉注释。
+    ///
+    /// # 错误
+    ///
+    /// 和 [`export_to_new_pdf`](Self::export_to_new_pdf) 一样，数据上的问题都在写文件之前检查出来。
+    /// 另外两种情况：原 PDF 打不开或结构读不了；页内链接指向的页在结果里不存在。
     ///
     /// # 示例
     ///
@@ -2379,13 +2701,7 @@ impl PdfAnnotationExporter {
     /// # Ok::<(), pdfxml::PdfXmlError>(())
     /// ```
     pub fn export_to_existing_pdf(&mut self, xfdf_doc: &XfdfDocument, input_path: &Path, output_path: &Path) -> Result<()> {
-        // 这个函数的目标是：
-        // “保留原来的 PDF 内容，只把新的注释加进去”。
-        //
-        // 所以它不会像 `export_to_new_pdf` 那样从零开始建整份文档，
-        // 而是先打开原 PDF，再决定每一页该追加什么。
-        // 这种模式不是新建空白 PDF，
-        // 而是在已有 PDF 基础上，把 XFDF 里的注释挂到对应页面上。
+        // 先打开原 PDF，再决定每一页该追加什么；不像 `export_to_new_pdf` 那样从零建整份文档。
         self.pending_link_destinations.clear();
         info!("打开现有 PDF 并合并注释");
 
@@ -2402,8 +2718,7 @@ impl PdfAnnotationExporter {
         font_dict.set("BaseFont", lopdf::Object::Name(b"Helvetica".to_vec()));
         let font_id_ref = document.add_object(font_dict);
 
-        // 先处理原 PDF 里已经存在的那些页。
-        // 这一段只是在原来的页面上追加注释，不会新建页面。
+        // 先处理原 PDF 里已经存在的那些页：只追加注释，不新建页面。
         for page_num in 0..existing_page_count {
             let page_annotations = xfdf_doc.get_annotations_for_page(page_num);
             if page_annotations.is_empty() {
@@ -2415,10 +2730,7 @@ impl PdfAnnotationExporter {
             debug!("向第 {} 页添加了 {} 条注释", page_num + 1, page_annotations.len());
         }
 
-        // XFDF 页码超出原 PDF 时，补建新页而不是静默丢弃注释。
-        // 再处理 XFDF 里“超出原 PDF 页数”的那部分注释。
-        // 如果原 PDF 没有对应页面，就要真的补出新页，
-        // 否则这些注释就会凭空消失。
+        // 再处理 XFDF 里超出原 PDF 页数的注释：补出新页，否则这些注释会凭空消失。
         for page_num in existing_page_count..xfdf_doc.total_pages() {
             let page_annotations = xfdf_doc.get_annotations_for_page(page_num);
             let page_id = self.create_page(&mut document, "F1", font_id_ref, &page_annotations, page_num)?;
@@ -2439,11 +2751,7 @@ impl PdfAnnotationExporter {
     // 3. 让这页至少有一段能被阅读器识别的内容流
     fn create_page(&mut self, document: &mut lopdf::Document, _font_name: &str, font_id: lopdf::ObjectId,
                      annotations: &[&Annotation], page_number: usize) -> Result<lopdf::ObjectId> {
-        // 这个函数负责“真正新建一页”。
-        // 它会同时准备：
-        // 1. 页面本身
-        // 2. 页面里要挂的注释
-        // 3. 让这页至少有一段能被阅读器识别的内容流
+        // 空白页也放一段最简单的内容流，保证页面在各个阅读器里都能被识别。
         let content_stream = format!(
             "BT\n/F1 12 Tf\n50 {} Td\n(Annotations - Page {}) Tj\nET\n",
             self.page_size.1 as i32 - 50, page_number + 1
@@ -2496,8 +2804,6 @@ impl PdfAnnotationExporter {
     // 这一层负责把“内存里的注释结构体”变成“PDF 里的对象”。
     // 先全部创建出来，再补 Popup 这种需要互相引用的关系。
     fn create_annotation_objects(&mut self, document: &mut lopdf::Document, annotations: &[&Annotation]) -> Result<Vec<lopdf::ObjectId>> {
-        // 这一层负责把“内存里的注释结构体”变成“PDF 里的对象”。
-        // 先全部创建出来，再补 Popup 这种需要互相引用的关系。
         let mut ids = Vec::new();
         // 先记住“注释名字 -> 注释对象编号”。
         // 这样后面处理 Popup 时，才能按名字找到它真正对应的父注释对象。
@@ -2507,6 +2813,7 @@ impl PdfAnnotationExporter {
         for annotation in annotations {
             let annot_dict = self.build_annotation(document, annotation)?;
             let annot_id = document.add_object(annot_dict);
+            // 页内链接的目标先记下来，等页面树建完再把页引用填进 Dest（见 resolve_pending_link_destinations）。
             if let Annotation::Link(LinkAnnotation { target: Some(LinkTarget::Page { page, .. }), .. }) = annotation {
                 self.pending_link_destinations.push((annot_id, *page));
             }
@@ -2620,6 +2927,7 @@ impl PdfAnnotationExporter {
                     lopdf::Object::Real(0.0),
                     lopdf::Object::Real(0.0),
                 ]));
+                Self::set_interior_color(&mut dict, sq.interior_color.as_deref());
                 if let Some(ap_stream) = Self::build_square_ap_stream(sq) {
                     let ap_stream_id = document.add_object(ap_stream);
                     dict.set("AP", lopdf::Object::Dictionary({
@@ -2677,6 +2985,8 @@ impl PdfAnnotationExporter {
                         lopdf::Object::Name(if l.tail_style.is_empty() { b"None".to_vec() } else { l.tail_style.as_bytes().to_vec() }),
                     ]));
                 }
+                // 直线的填充色用于填充实心的线端（闭合箭头、圆点、方块）。
+                Self::set_interior_color(&mut dict, l.interior_color.as_deref());
                 if let Some(ap_stream) = Self::build_line_ap_stream(l) {
                     let ap_stream_id = document.add_object(ap_stream);
                     dict.set("AP", lopdf::Object::Dictionary({
@@ -2693,6 +3003,15 @@ impl PdfAnnotationExporter {
                     if let Some(verts) = Self::parse_vertices(vertices_str) {
                         dict.set("Vertices", verts);
                     }
+                }
+                if !p.is_closed && (p.head_style != LineEndingStyle::None || p.tail_style != LineEndingStyle::None) {
+                    dict.set("LE", lopdf::Object::Array(vec![
+                        lopdf::Object::Name(p.head_style.name().as_bytes().to_vec()),
+                        lopdf::Object::Name(p.tail_style.name().as_bytes().to_vec()),
+                    ]));
+                }
+                if p.is_closed {
+                    Self::set_interior_color(&mut dict, p.interior_color.as_deref());
                 }
                 if let Some(ap_stream) = Self::build_polygon_ap_stream(p) {
                     let ap_stream_id = document.add_object(ap_stream);
@@ -2765,6 +3084,19 @@ impl PdfAnnotationExporter {
         Ok(dict)
     }
 
+    /// 把十六进制填充色写成 PDF 的 `/IC`；颜色无效或没给时不写。
+    fn set_interior_color(dict: &mut lopdf::Dictionary, color: Option<&str>) {
+        if let Some(color) = color.and_then(Color::from_hex) {
+            dict.set("IC", lopdf::Object::Array(vec![
+                lopdf::Object::Real(color.r),
+                lopdf::Object::Real(color.g),
+                lopdf::Object::Real(color.b),
+            ]));
+        }
+    }
+
+    // 把 XFDF 的 `coords`（`x1,y1,…,x4,y4`，每 8 个数是一个四边形）转成 PDF 的 `/QuadPoints` 数组。
+    // 个数不是 8 的倍数、或者有解析不了的数时不写这个字段，并告警。
     fn parse_quadpoints(coords: &str) -> Option<lopdf::Object> {
         let parts: Vec<&str> = coords.split(',').collect();
         if parts.len() < 8 || !parts.len().is_multiple_of(8) {
@@ -2782,6 +3114,7 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 解析 `x,y` 形式的一个点。
     fn parse_point(point_str: &str) -> Option<(f64, f64)> {
         let parts: Vec<&str> = point_str.split(',').collect();
         if parts.len() != 2 { return None; }
@@ -2791,7 +3124,9 @@ impl PdfAnnotationExporter {
     }
 
     fn parse_vertices(vertices_str: &str) -> Option<lopdf::Object> {
-        let values: Vec<lopdf::Object> = vertices_str.split_whitespace()
+        // 分隔符：点之间可以是空格或分号，坐标之间是逗号。
+        let values: Vec<lopdf::Object> = vertices_str
+            .split(|c: char| c == ';' || c.is_whitespace())
             .flat_map(|pair| pair.split(','))
             .filter_map(|s| s.trim().parse::<f64>().ok())
             .map(|v| lopdf::Object::Real(v as f32))
@@ -2800,6 +3135,7 @@ impl PdfAnnotationExporter {
         Some(lopdf::Object::Array(values))
     }
 
+    // 把一笔墨迹（`x,y;x,y;…`）转成 PDF 的点数组。解析不了的点直接跳过；一个点都没有时返回 `None`。
     fn parse_ink_gesture(gesture: &str) -> Option<Vec<lopdf::Object>> {
         let points: Vec<lopdf::Object> = gesture.split(';')
             .filter_map(|pair| {
@@ -2828,13 +3164,25 @@ impl PdfAnnotationExporter {
             }
         }
 
-        let page_dict = document.get_object(page_id)?.as_dict()
-            .map_err(|e| PdfXmlError::PdfProcessing(format!("无效页面对象: {}", e)))?;
+        let (existing_annots, indirect_annots) = {
+            let page_dict = document.get_object(page_id)?.as_dict()
+                .map_err(|e| PdfXmlError::PdfProcessing(format!("无效页面对象: {}", e)))?;
+            let annots = page_dict.get(b"Annots").ok();
+            (annots.and_then(|o| o.as_array().ok().cloned()), annots.and_then(|o| o.as_reference().ok()))
+        };
 
-        let new_annots = if let Ok(arr) = page_dict.get(b"Annots").and_then(|o| o.as_array()) {
-            let mut v = arr.clone();
-            v.extend(new_refs);
-            v
+        // /Annots 可以是页面里的直接数组，也可以是指向间接对象的引用（很多阅读器保存时这样写）。
+        // 间接引用时必须在原数组上追加；换成新的直接数组会把原有注释全部丢掉。
+        if let Some(annots_id) = indirect_annots {
+            if let Some(lopdf::Object::Array(existing)) = document.objects.get_mut(&annots_id) {
+                existing.extend(new_refs.iter().cloned());
+                return Ok(());
+            }
+        }
+
+        let new_annots = if let Some(mut arr) = existing_annots {
+            arr.extend(new_refs);
+            arr
         } else {
             new_refs
         };
@@ -2846,6 +3194,7 @@ impl PdfAnnotationExporter {
         Ok(())
     }
 
+    // 给新建的页面搭文档结构：`/Pages` 节点挂上所有页面，`/Catalog` 指向它，再写进 trailer 的 `/Root`。
     fn setup_document_structure(&self, document: &mut lopdf::Document, page_ids: &[lopdf::ObjectId]) -> Result<()> {
         let kids: Vec<lopdf::Object> = page_ids.iter().map(|id| lopdf::Object::Reference(*id)).collect();
         let pg_dict = lopdf::Dictionary::from_iter(vec![
@@ -3029,6 +3378,7 @@ mod tests {
             head_style: "OpenArrow".to_string(),
             tail_style: "ClosedArrow".to_string(),
             width: 2.0,
+            interior_color: None,
         };
 
         let mut document = lopdf::Document::with_version("1.5");
@@ -3070,6 +3420,9 @@ mod tests {
             vertices: Some("110,110 210,120 180,210 120,200".to_string()),
             is_closed: true,
             width: 1.0,
+            interior_color: None,
+            head_style: LineEndingStyle::None,
+            tail_style: LineEndingStyle::None,
         };
 
         let mut document = lopdf::Document::with_version("1.5");

@@ -61,12 +61,27 @@ cargo run -p pdfxml-cli -- --strict -i examples/interactive.xfdf -o interactive.
 默认兼容模式显示警告并转换支持的数据。`--strict` 遇到无效属性、历史结构或未实现的注释时失败，不可与 `--from-pdf` 同时使用。
 表单、富文本样式等 PDF 转换限制仍会另外提示；严格解析不等于无损转换。
 
+#### 页内跳转的页码基数
+
+```bash
+pdfxml -i links.xfdf -o out.pdf                     # Page="1" 是第一页（Apryse WebViewer 的写法）
+pdfxml -i links.xfdf -o out.pdf --link-pages zero   # Page="0" 是第一页（0.1.x 的历史写法）
+```
+
+默认从 1 起算。注释自己的 `page` 属性不受影响，始终从 0 起算。导出 XFDF 时页内跳转也按从 1 起算写。
+
+#### PDF -> XFDF 时被跳过的注释
+
+PDF 里读不了的注释（不支持的类型，例如涂黑；或字段损坏）不会静默消失：每一条都有一条警告，
+摘要里写明“跳过 N 条”。其余注释照常导出。
+
 ### 参数
 
 - `-i, --input <FILE>`：输入文件
 - `-o, --output <FILE>`：输出文件
 - `-t, --target-pdf <FILE>`：目标 PDF
 - `--from-pdf`：从 PDF 导出 XFDF
+- `--link-pages <one|zero>`：页内跳转 `Page` 的页码基数，默认 `one`
 - `--strict`：严格校验 XFDF 输入（当前源码新增）
 - `-v, --verbose`：详细日志
 
@@ -153,12 +168,28 @@ cargo run -p pdfxml-cli -- --strict -i examples/interactive.xfdf -o interactive.
 Compatibility mode reports warnings and converts supported annotations. `--strict` rejects invalid attributes, legacy structures, and unsupported annotations; it conflicts with `--from-pdf`.
 Conversion limitations are reported separately: strict parsing does not guarantee lossless PDF output.
 
+#### Page numbering of internal links
+
+```bash
+pdfxml -i links.xfdf -o out.pdf                     # Page="1" is the first page (Apryse WebViewer)
+pdfxml -i links.xfdf -o out.pdf --link-pages zero   # Page="0" is the first page (the 0.1.x behaviour)
+```
+
+The default starts at 1. The `page` attribute of annotations is not affected and always starts at 0.
+Exported XFDF also writes internal link destinations starting at 1.
+
+#### Skipped annotations when exporting XFDF from a PDF
+
+Annotations that cannot be read (unsupported types such as redactions, or damaged fields) do not
+disappear silently: each one produces a warning and the summary states how many were skipped.
+
 ### Arguments
 
 - `-i, --input <FILE>`: input file
 - `-o, --output <FILE>`: output file
 - `-t, --target-pdf <FILE>`: target PDF
 - `--from-pdf`: export XFDF from PDF
+- `--link-pages <one|zero>`: page numbering of internal link `Page`, default `one`
 - `--strict`: validate XFDF input strictly (new in current source)
 - `-v, --verbose`: verbose logging
 

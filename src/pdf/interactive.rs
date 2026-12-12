@@ -1,4 +1,6 @@
-//! Link targets and Caret appearances. Action data is never executed by the library.
+//! 链接（Link）的读写和插入符（Caret）的外观。
+//!
+//! 链接的动作在这里只被当成数据读取和写出：库不识别 JavaScript、Launch、远程一类的动作，也从不执行任何动作。
 use super::*;
 
 fn processing(message: impl Into<String>) -> PdfXmlError {
@@ -6,6 +8,10 @@ fn processing(message: impl Into<String>) -> PdfXmlError {
 }
 
 impl PdfAnnotationExporter {
+    // 把 Link 的目标写进 PDF 字典。只写 URI 动作、命名目的地和页内跳转三种。
+    //
+    // 页内跳转的目的地数组第一个元素是对页面的引用，但写这里时页面还没有编号，
+    // 所以先放一个空引用占位，由 resolve_pending_link_destinations 在页面树建完之后回填。
     pub(super) fn build_link_fields(
         dict: &mut lopdf::Dictionary,
         link: &LinkAnnotation,
@@ -43,7 +49,7 @@ impl PdfAnnotationExporter {
             }
             Some(LinkTarget::Page { view, .. }) => {
                 crate::xfdf::validate_link_view(view)?;
-                // Replaced with the actual page reference after the complete page tree is available.
+                // 第一个元素先放空引用，页面建完后回填（见 resolve_pending_link_destinations）。
                 let mut destination = vec![
                     lopdf::Object::Null,
                     lopdf::Object::Name(view.mode.name().as_bytes().to_vec()),
@@ -59,6 +65,10 @@ impl PdfAnnotationExporter {
         Ok(())
     }
 
+    // 页面树建好之后，把 build_link_fields 留下的空引用换成真正的页面对象。
+    //
+    // 目标页在结果里不存在时直接报错，整个导出失败（发生在写文件之前），
+    // 不写出指向不存在页面的链接。
     pub(super) fn resolve_pending_link_destinations(
         &mut self,
         document: &mut lopdf::Document,
@@ -82,6 +92,8 @@ impl PdfAnnotationExporter {
         Ok(())
     }
 
+    // 从 PDF 字典读一条 Link。`/A` 和 `/Dest` 同时存在时不猜该用哪个，直接报错，
+    // 这条注释会被跳过并记进 skipped。动作只认 URI 和 GoTo，JavaScript、Launch 等一律不转成数据。
     pub(super) fn read_link(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
@@ -134,6 +146,8 @@ impl PdfAnnotationExporter {
         })
     }
 
+    // 读链接目的地。字符串或名称是命名目的地；数组是 `[页面引用 模式 参数…]`，
+    // 其中的页码就是这个页面在页面树里的序号（从 0 起）。
     fn read_link_destination(
         document: &lopdf::Document,
         object: &lopdf::Object,
@@ -184,6 +198,9 @@ impl PdfAnnotationExporter {
         Ok(LinkTarget::Page { page, view })
     }
 
+    // 插入符的外观流。默认画一个由左右底角连到顶边中点的 ∧ 形；
+    // `symbol="P"` 时改成一个 ¶ 字符（WinAnsi 编码的 0xB6，八进制写法 `\266`）。
+    // 内边距（fringe）之内放不下标记时不生成外观，交给阅读器自己画。
     pub(super) fn build_caret_appearance(caret: &CaretAnnotation) -> Option<lopdf::Object> {
         let rect = caret.base.rect.as_ref()?;
         let fringe = caret.fringe.clone().unwrap_or(Rect {

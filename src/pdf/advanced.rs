@@ -5,6 +5,7 @@ fn invalid(message: impl Into<String>) -> PdfXmlError {
 }
 
 impl PdfAnnotationExporter {
+    // 有线宽的注释类型（画线的那几类）的线宽；便签、标记、图章等没有线宽，返回 `None`。
     pub(super) fn border_width(annotation: &Annotation) -> Option<f32> {
         match annotation {
             Annotation::FreeText(a) => Some(a.width),
@@ -18,6 +19,8 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 写 PDF 之前检查会写出非法 PDF 的数据：intent、线宽、虚线，以及 FreeText 的对齐、内边距、引出线。
+    // 调用方自己构造的 [`Annotation`] 也走这里，所以不能假设解析器已经校验过。
     pub(super) fn validate_advanced_fields(annotation: &Annotation) -> Result<()> {
         let base = annotation.base();
         if base.intent.as_ref().is_some_and(|i| i.is_empty() || i.chars().any(|c| c.is_whitespace() || c.is_control())) {
@@ -53,12 +56,14 @@ impl PdfAnnotationExporter {
         Ok(())
     }
 
+    // 实际生效的边框样式：没写样式时，有虚线参数就按虚线，否则按实线。
     fn effective_border_style(base: &AnnotationBase) -> BorderStyle {
         base.border_style.unwrap_or_else(|| {
             if base.dashes.is_some() { BorderStyle::Dashed } else { BorderStyle::Solid }
         })
     }
 
+    // 外观流开头的虚线设置。虚线边框用给定的参数（没给时是 `[3]`），其他样式写 `[] 0 d`，也就是实线。
     pub(super) fn border_dash_commands(base: &AnnotationBase) -> String {
         let dashes = if Self::effective_border_style(base) == BorderStyle::Dashed {
             base.dashes.as_deref().unwrap_or(&[3.0])
@@ -68,6 +73,10 @@ impl PdfAnnotationExporter {
         format!("[{}] 0 d\n", dashes.iter().map(f32::to_string).collect::<Vec<_>>().join(" "))
     }
 
+    // 把线宽、样式、虚线参数写进 PDF 的 `/BS` 字典。
+    //
+    // bevelled / inset / underline 这三种样式库画不出对应的外观，所以去掉已有的 `/AP` 交给阅读器自己画：
+    // 留着一份实线外观会和 `/BS` 里的样式对不上。
     pub(super) fn apply_border_fields(dict: &mut lopdf::Dictionary, base: &AnnotationBase, width: f32) {
         let style = Self::effective_border_style(base);
         let mut border = lopdf::Dictionary::new();
@@ -82,6 +91,9 @@ impl PdfAnnotationExporter {
         }
     }
 
+    // 给已经生成的外观流套一层 `q … Q`，在最前面设置透明度（图形状态 `/BorderOpacity`，
+    // 描边和填充都取注释的 opacity）和虚线。图形状态登记在这份外观流自己的 `/Resources` 里，
+    // 不会影响页面上的其他内容。
     pub(super) fn apply_shape_appearance_properties(
         document: &mut lopdf::Document,
         dict: &lopdf::Dictionary,
@@ -105,14 +117,23 @@ impl PdfAnnotationExporter {
         Ok(())
     }
 
+    // 从 PDF 读边框样式和虚线参数。优先读 `/BS` 字典；没有时退回旧的 `/Border` 数组
+    //（`[横偏移 竖偏移 线宽 [虚线…]]`，有第 4 个元素就算虚线）。
     pub(super) fn read_border_fields(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
     ) -> Result<(Option<BorderStyle>, Option<Vec<f32>>)> {
         let (style, values) = if let Ok(bs) = dict.get(b"BS") {
             let bs = Self::resolve_object(document, bs)?.as_dict()?;
+            // WebViewer 写虚线边框时样式名是空的（/BS << /S / /D [4 2] >>）：有虚线参数就是虚线，否则实线。
             let name = Self::dict_name_or_string(document, bs, b"S")?.unwrap_or_else(|| "S".into());
-            let style = BorderStyle::from_name(&name).ok_or_else(|| invalid(format!("不支持的 PDF BS/S: {name}")))?;
+            let style = if name.is_empty() {
+                let style = if bs.has(b"D") { BorderStyle::Dashed } else { BorderStyle::Solid };
+                warn!("PDF BS/S 为空，按 {:?} 处理", style);
+                style
+            } else {
+                BorderStyle::from_name(&name).ok_or_else(|| invalid(format!("不支持的 PDF BS/S: {name}")))?
+            };
             (Some(style), Self::dict_number_list(document, bs, b"D")?)
         } else if let Ok(border) = dict.get(b"Border") {
             let border = Self::resolve_object(document, border)?.as_array()?;
@@ -137,12 +158,8 @@ impl PdfAnnotationExporter {
         Ok((style, dashes))
     }
 
-    pub(super) fn build_freetext_appearance(
-        document: &mut lopdf::Document,
-        dict: &mut lopdf::Dictionary,
-        annotation: &FreeTextAnnotation,
-        spec: Option<&FreeTextRenderSpec>,
-    ) -> Result<Option<lopdf::Object>> {
+    /// FreeText 外观的范围：规范化后的矩形，和扣掉内边距之后的文字区域。
+    pub(super) fn freetext_text_area(annotation: &FreeTextAnnotation) -> (Rect, Rect) {
         let rect = annotation.base.rect.clone().unwrap_or(Rect {
             left: 100.0, bottom: 700.0, right: 200.0, top: 720.0,
         });
@@ -156,6 +173,24 @@ impl PdfAnnotationExporter {
             left: bounds.left + left, bottom: bounds.bottom + bottom,
             right: bounds.right - right, top: bounds.top - top,
         };
+        (bounds, text_rect)
+    }
+
+    /// 内边距不比矩形大，还留着能放文字的区域。
+    pub(super) fn freetext_has_text_area(annotation: &FreeTextAnnotation) -> bool {
+        let (_, text_rect) = Self::freetext_text_area(annotation);
+        text_rect.right > text_rect.left && text_rect.top > text_rect.bottom
+    }
+
+    /// `stroke` 是边框和引出线的颜色，由 `freetext_border` 决定；`None` 表示没有边框色，只画文字。
+    pub(super) fn build_freetext_appearance(
+        document: &mut lopdf::Document,
+        dict: &mut lopdf::Dictionary,
+        annotation: &FreeTextAnnotation,
+        spec: Option<&FreeTextRenderSpec>,
+        stroke: Option<(f32, f32, f32)>,
+    ) -> Result<Option<lopdf::Object>> {
+        let (bounds, text_rect) = Self::freetext_text_area(annotation);
         if text_rect.right <= text_rect.left || text_rect.top <= text_rect.bottom {
             return Err(invalid("FreeText fringe 未留下有效文字区域"));
         }
@@ -188,31 +223,30 @@ impl PdfAnnotationExporter {
         let y = (text_rect.bottom - outer.bottom) as f32;
         let text_width = (text_rect.right - text_rect.left) as f32;
         let text_height = (text_rect.top - text_rect.bottom) as f32;
-        let stroke = spec.map(|s| extract_fill_color_from_da(&s.da))
-            .or_else(|| annotation.base.color.as_deref().and_then(Color::from_hex).map(|c| (c.r, c.g, c.b)))
-            .unwrap_or((0.0, 0.0, 0.0));
-        let mut content = format!("q\n/Opacity gs\n{} {} {} RG\n{} {} {} rg\n{} w\n{}",
-            stroke.0, stroke.1, stroke.2, stroke.0, stroke.1, stroke.2,
-            annotation.width, Self::border_dash_commands(&annotation.base));
-        if annotation.width > 0.0 {
-            if let Some(callout) = &annotation.callout {
-                let coords = callout.coordinates();
-                for (index, point) in coords.as_chunks::<2>().0.iter().enumerate() {
-                    content.push_str(&format!("{} {} {}\n", point[0] - outer.left,
-                        point[1] - outer.bottom, if index == 0 { "m" } else { "l" }));
+        let mut content = String::from("q\n/Opacity gs\n");
+        if let Some((r, g, b)) = stroke {
+            content.push_str(&format!("{r} {g} {b} RG\n{r} {g} {b} rg\n{} w\n{}",
+                annotation.width, Self::border_dash_commands(&annotation.base)));
+            if annotation.width > 0.0 {
+                if let Some(callout) = &annotation.callout {
+                    let coords = callout.coordinates();
+                    for (index, point) in coords.as_chunks::<2>().0.iter().enumerate() {
+                        content.push_str(&format!("{} {} {}\n", point[0] - outer.left,
+                            point[1] - outer.bottom, if index == 0 { "m" } else { "l" }));
+                    }
+                    content.push_str("S\n[] 0 d\n");
+                    if let Some(path) = Self::build_arrowhead_path(
+                        (coords[0] - outer.left) as f32, (coords[1] - outer.bottom) as f32,
+                        (coords[2] - outer.left) as f32, (coords[3] - outer.bottom) as f32,
+                        annotation.width * 4.0, annotation.head_style.name()) {
+                        content.push_str(&path);
+                    }
+                    content.push_str(&Self::border_dash_commands(&annotation.base));
                 }
-                content.push_str("S\n[] 0 d\n");
-                if let Some(path) = Self::build_arrowhead_path(
-                    (coords[0] - outer.left) as f32, (coords[1] - outer.bottom) as f32,
-                    (coords[2] - outer.left) as f32, (coords[3] - outer.bottom) as f32,
-                    annotation.width * 4.0, annotation.head_style.name()) {
-                    content.push_str(&path);
-                }
-                content.push_str(&Self::border_dash_commands(&annotation.base));
+                let inset = annotation.width / 2.0;
+                content.push_str(&format!("{} {} {} {} re\nS\n", x + inset, y + inset,
+                    (text_width - annotation.width).max(0.0), (text_height - annotation.width).max(0.0)));
             }
-            let inset = annotation.width / 2.0;
-            content.push_str(&format!("{} {} {} {} re\nS\n", x + inset, y + inset,
-                (text_width - annotation.width).max(0.0), (text_height - annotation.width).max(0.0)));
         }
         let mut resources = lopdf::Dictionary::new();
         let mut opacity = lopdf::Dictionary::new();

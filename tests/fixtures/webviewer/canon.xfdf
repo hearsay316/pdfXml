@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written, ISO 19444-1 / Adobe XFDF 3.0 style sample. Link destinations use Page numbers starting at 1 (the WebViewer convention). -->
+<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
+  <f href="blank.pdf"/>
+  <ids original="0123456789ABCDEF0123456789ABCDEF" modified="FEDCBA9876543210FEDCBA9876543210"/>
+  <fields>
+    <field name="text1"><value>Hello world</value></field>
+    <field name="checkbox1"><value>Yes</value></field>
+    <field name="combo1"><value>Red</value></field>
+    <field name="list1"><value>One</value><value>Two</value></field>
+  </fields>
+  <annots>
+    <text page="0" rect="60,700,84,724" color="#FFFF00" flags="print,nozoom,norotate" name="c-text-1" title="Alice" subject="Note" date="D:20261212080000+08'00'" creationdate="D:20261212070000+08'00'" icon="Note" open="yes"><popup page="0" rect="80,620,190,695" flags="print,nozoom,norotate" open="no"/>Sticky note contents &amp; more</text>
+    <text page="0" rect="100,700,124,724" color="#00FF00" flags="print" name="c-text-2" title="Bob" subject="RE: Note" date="D:20261212080001+08'00'" creationdate="D:20261212080001+08'00'" inreplyto="c-text-1" replyType="R" state="Accepted" statemodel="Review" icon="Comment">Reply contents</text>
+    <highlight page="0" rect="100,660,300,680" color="#FFFF00" flags="print" name="c-highlight" title="Alice" subject="Highlight" date="D:20261212080002+08'00'" coords="100,680,300,680,100,660,300,660">highlighted text</highlight>
+    <underline page="0" rect="100,620,300,640" color="#FF0000" flags="print" name="c-underline" title="Alice" date="D:20261212080003+08'00'" coords="100,640,300,640,100,620,300,620"/>
+    <squiggly page="0" rect="100,580,300,600" color="#00FF00" flags="print" name="c-squiggly" title="Alice" date="D:20261212080004+08'00'" coords="100,600,300,600,100,580,300,580"/>
+    <strikeout page="0" rect="100,540,300,560" color="#0000FF" flags="print" name="c-strikeout" title="Alice" date="D:20261212080005+08'00'" coords="100,560,300,560,100,540,300,540"/>
+    <freetext page="0" rect="60,470,260,520" color="#000000" flags="print" name="c-freetext-center" title="Alice" subject="FreeText" date="D:20261212080006+08'00'" justification="center" width="0"><defaultstyle>font: Helvetica 12pt; text-align: center; color: #000000</defaultstyle><defaultappearance>/Helv 12 Tf 0 g</defaultappearance>Free text centered</freetext>
+    <freetext page="0" rect="300,470,500,520" color="#000000" flags="print" name="c-callout-intent" title="Alice" date="D:20261212080007+08'00'" intent="FreeTextCallout" callout="280,450,340,490" head="OpenArrow" width="1">callout via intent</freetext>
+    <freetext page="0" rect="300,410,500,460" color="#000000" flags="print" name="c-callout-IT" title="Alice" date="D:20261212080008+08'00'" IT="FreeTextCallout" callout="280,390,340,430" head="OpenArrow" width="1">callout via IT</freetext>
+    <freetext page="0" rect="60,410,260,460" color="#000000" flags="print" name="c-typewriter" title="Alice" date="D:20261212080009+08'00'" intent="FreeTextTypeWriter">typewriter text</freetext>
+    <square page="0" rect="60,330,220,390" color="#FF0000" interior-color="#FFFF00" width="2" style="solid" flags="print" name="c-square-filled" title="Alice" date="D:20261212080010+08'00'"/>
+    <square page="0" rect="240,330,400,390" color="#FF0000" width="2" style="dashed" dashes="4,2" interiorcolor="#00FF00" flags="print" name="c-square-dashed" title="Alice" date="D:20261212080011+08'00'"/>
+    <square page="0" rect="420,330,500,390" color="#FF0000" width="1" style="cloudy" flags="print" name="c-square-cloudy" title="Alice" date="D:20261212080012+08'00'"/>
+    <circle page="0" rect="60,250,180,310" color="#0000FF" interior-color="#FFDD4A" width="3" flags="print" name="c-circle" title="Alice" date="D:20261212080013+08'00'"/>
+    <line page="0" rect="259,251,381,273" color="#FF0000" width="2" flags="print" name="c-line-arrow" title="Alice" date="D:20261212080014+08'00'" start="260,270" end="380,250" head="None" tail="OpenArrow" interior-color="#FF0000"/>
+    <line page="0" rect="419,251,541,273" color="#FF0000" width="1" flags="print" name="c-line-arrow-intent" title="Alice" date="D:20261212080015+08'00'" intent="LineArrow" start="420,270" end="540,250" head="OpenArrow" tail="None"/>
+    <polygon page="0" rect="79,181,201,243" color="#00AA00" interior-color="#FFFF00" width="2" flags="print" name="c-polygon" title="Alice" date="D:20261212080016+08'00'"><vertices>80,240;200,200;120,182</vertices></polygon>
+    <polyline page="0" rect="259,181,381,243" color="#00AA00" width="2" flags="print" name="c-polyline" title="Alice" date="D:20261212080017+08'00'" head="OpenArrow" tail="ClosedArrow"><vertices>260,240;380,200;300,182</vertices></polyline>
+    <ink page="0" rect="79,111,231,173" color="#000000" width="2" flags="print" name="c-ink" title="Alice" date="D:20261212080018+08'00'"><inklist><gesture>80,170;130,140;180,120;230,162</gesture><gesture>90,130;200,120</gesture></inklist></ink>
+    <stamp page="0" rect="300,140,420,180" color="#000000" flags="print" name="c-stamp" title="Alice" subject="Stamp" date="D:20261212080019+08'00'" icon="Approved"/>
+    <caret page="1" rect="60,700,510,724" color="#00FF00" flags="print" name="c-caret-page2" symbol="None"/><caret page="0" rect="500,700,510,724" color="#0000FF" flags="print" name="c-caret" title="Alice" date="D:20261212080020+08'00'" symbol="None"/>
+    <caret page="0" rect="520,700,530,724" color="#0000FF" flags="print" name="c-caret-replace" title="Alice" date="D:20261212080021+08'00'" symbol="P" intent="Replace"/>
+    <link page="0" rect="60,80,200,100" flags="print" name="c-link-uri" title="Alice" date="D:20261212080022+08'00'"><OnActivation><Action Trigger="U"><URI Name="https://example.com/path?a=1&amp;b=2" IsMap="false"/></Action></OnActivation></link>
+    <link page="0" rect="220,80,360,100" flags="print" name="c-link-page-empty-zoom" date="D:20261212080023+08'00'"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="2" Top="500" Left="0" Zoom=""/></Dest></GoTo></Action></OnActivation></link>
+    <link page="0" rect="380,80,520,100" flags="print" name="c-link-page-null-zoom" date="D:20261212080024+08'00'"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="2" Top="500" Left="0" Zoom="null"/></Dest></GoTo></Action></OnActivation></link>
+    <redact page="0" rect="420,470,600,520" color="#FF0000" interior-color="#000000" width="1" flags="print" name="c-redact" title="Alice" date="D:20261212080025+08'00'" overlay-text="REDACTED" coords="420,520,600,520,420,470,600,470"><defaultappearance>/Helv 18 Tf 1 0 0 rg</defaultappearance></redact>
+    <fileattachment page="0" rect="560,700,584,724" color="#0000FF" flags="print,nozoom,norotate" name="c-fileattachment" title="Alice" date="D:20261212080026+08'00'" icon="Graph" file="notes.txt" mimetype="text/plain"><data mode="raw" filter="FlateDecode" encoding="hex" length="16">789CCB48CDC9C957482C29494CCEC84DCD2B01003525065E</data></fileattachment>
+    <sound page="0" rect="560,660,584,684" color="#0000FF" flags="print,nozoom,norotate" name="c-sound" title="Alice" date="D:20261212080027+08'00'" icon="Speaker"/>
+    <widget page="0" rect="420,700,540,724" flags="print" name="c-widget-text" field="text1" title="Alice"/>
+  </annots>
+</xfdf>

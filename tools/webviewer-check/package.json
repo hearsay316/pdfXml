@@ -1,0 +1,14 @@
+{
+  "name": "webviewer-check",
+  "private": true,
+  "description": "Development-only harness: round-trips XFDF/PDF through a real Apryse WebViewer (trial mode, no license key).",
+  "type": "commonjs",
+  "scripts": {
+    "setup": "npm install",
+    "serve": "node server.js"
+  },
+  "dependencies": {
+    "@pdftron/webviewer": "12.2.1",
+    "puppeteer-core": "^24"
+  }
+}

@@ -406,7 +406,7 @@ fn link_and_caret_pdf_round_trip_has_real_page_references_and_appearance() {
         r##"<annots>
       <link name="uri" page="0" rect="10,10,100,30" highlight="Push" width="2"><OnActivation><Action><URI Name="https://example.test/?a=1&amp;b=2" IsMap="true"/></Action></OnActivation></link>
       <link name="named" page="0" rect="10,40,100,60" dest="章节"/>
-      <link name="page" page="0" rect="10,70,100,90"><Dest><XYZ Page="1" Left="12" Top="null" Zoom="1.5"/></Dest></link>
+      <link name="page" page="0" rect="10,70,100,90"><Dest><XYZ Page="2" Left="12" Top="null" Zoom="1.5"/></Dest></link>
       <caret name="caret" page="1" rect="100,100,120,130" symbol="P" fringe="1,2,3,4" color="#334455" flags="print" opacity="0.5"><contents>插入段落</contents></caret>
     </annots>"##,
     );
@@ -476,7 +476,7 @@ fn merged_pdf_links_can_target_newly_appended_pages() {
     let output = NamedTempFile::new().unwrap();
     let mut exporter = PdfAnnotationExporter::new();
     exporter.export_to_new_pdf(&base, input.path()).unwrap();
-    let doc = strict(&document(r#"<annots><link page="0" rect="0,0,10,20"><Dest><Fit Page="1"/></Dest></link><caret page="1" rect="10,20,30,40"/></annots>"#)).unwrap().document;
+    let doc = strict(&document(r#"<annots><link page="0" rect="0,0,10,20"><Dest><Fit Page="2"/></Dest></link><caret page="1" rect="10,20,30,40"/></annots>"#)).unwrap().document;
     exporter
         .export_to_existing_pdf(&doc, input.path(), output.path())
         .unwrap();
@@ -553,7 +553,7 @@ fn manually_corrupted_raw_extension_cannot_be_serialized_as_valid_xml() {
 
 #[test]
 fn destination_modes_keep_nulls_and_page_numbers_in_the_typed_model() {
-    let doc = strict(&document(r#"<annots><link page="0" rect="0,0,1,1"><Dest><XYZ Page="3" Left="0" Zoom="2"/></Dest></link></annots>"#)).unwrap().document;
+    let doc = strict(&document(r#"<annots><link page="0" rect="0,0,1,1"><Dest><XYZ Page="4" Left="0" Zoom="2"/></Dest></link></annots>"#)).unwrap().document;
     match &doc.annotations[0] {
         Annotation::Link(link) => match &link.target {
             Some(LinkTarget::Page { page, view }) => {
@@ -573,7 +573,7 @@ fn type_specific_attributes_do_not_consume_other_annotations_extensions() {
         r#"<annots>
         <freetext page="0" rect="0,0,100,50" fringe="1,2,3,4" width="2" symbol="custom" IT="FreeTextCallout" callout="1,2,3,4"/>
         <text page="0" rect="0,0,20,20" highlight="custom" align="left"/>
-        <polyline page="0" rect="0,0,20,20" width="2" head="OpenArrow" vertices="0,0;20,20"/>
+        <polygon page="0" rect="0,0,20,20" width="2" head="OpenArrow" vertices="0,0;20,20 10,0"/>
         <caret page="0" rect="0,0,20,20" defaultstyle="vendor-style"/>
     </annots>"#,
     );
@@ -664,14 +664,14 @@ fn malformed_xml_names_expanded_duplicate_attributes_and_comments_are_rejected()
 #[test]
 fn all_internal_destination_modes_round_trip_through_real_pdf_objects() {
     let destinations = [
-        r#"<XYZ Page="1" Left="12.5" Top="null" Zoom="1.25"/>"#,
-        r#"<Fit Page="1"/>"#,
-        r#"<FitH Page="1"/>"#,
-        r#"<FitV Page="1" Left="20.5"/>"#,
-        r#"<FitR Page="1" Left="1" Bottom="2" Right="3" Top="4"/>"#,
-        r#"<FitB Page="1"/>"#,
-        r#"<FitBH Page="1" Top="null"/>"#,
-        r#"<FitBV Page="1" Left="50"/>"#,
+        r#"<XYZ Page="2" Left="12.5" Top="null" Zoom="1.25"/>"#,
+        r#"<Fit Page="2"/>"#,
+        r#"<FitH Page="2"/>"#,
+        r#"<FitV Page="2" Left="20.5"/>"#,
+        r#"<FitR Page="2" Left="1" Bottom="2" Right="3" Top="4"/>"#,
+        r#"<FitB Page="2"/>"#,
+        r#"<FitBH Page="2" Top="null"/>"#,
+        r#"<FitBV Page="2" Left="50"/>"#,
     ];
     let mut annotations = String::new();
     for (index, destination) in destinations.iter().enumerate() {

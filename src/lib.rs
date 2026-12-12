@@ -1,23 +1,91 @@
-//! 这个文件可以理解成“库的总入口”。
+//! `pdfxml` 是一个在 XFDF 注释和 PDF 注释之间做转换的 Rust 库。
 //!
-//! 别的 Rust 项目接入 `pdfxml` 时，最先接触到的通常就是这里。
-//! 因为这里决定了两件事：
-//! - 哪些模块对外公开
-//! - 外部最常用的类型和函数有哪些
+//! 它能做三件事：
 //!
-//! 如果你只是想会用这个库，不想一下子钻进所有实现细节，
-//! 那直接从这个文件看就够了。
+//! - 把 XFDF（Apryse WebViewer、Acrobat 等工具用来保存注释的 XML 格式）读成 Rust 结构，也能再写回 XFDF
+//! - 把 XFDF 里的注释写成 PDF 注释：导出到一个新 PDF，或者合并进已有的 PDF
+//! - 把已有 PDF 里的注释读出来，转成 XFDF
 //!
-//! 你可以把这里当成“对外使用说明 + API 门面”：
-//! - 想读 XFDF：看 [`load_xfdf`]
-//! - 想从 PDF 读注释：看 [`load_annotations_from_pdf`]
-//! - 想把注释导出成 PDF：看 [`export_annotations`]
-//! - 想自己细调导出行为：看 [`PdfAnnotationExporter`]
+//! 常用的类型和函数都能从 crate 根直接拿到，不用记模块路径：
+//! [`XfdfDocument`]、[`Annotation`]、[`PdfAnnotationExporter`]、[`PdfXmlError`] 等。
 //!
-//! 建议阅读顺序：
-//! 1. 先看下面的 `pub mod ...`，知道项目分成哪几块
-//! 2. 再看 `pub use ...`，知道外部能直接拿到哪些 API
-//! 3. 最后看几个顶层函数，理解最常见调用流程
+//! # 快速上手
+//!
+//! 读一份 XFDF，写出带注释的 PDF，再从 PDF 读回来：
+//!
+//! ```
+//! use pdfxml::PdfAnnotationExporter;
+//! use pdfxml::XfdfDocument;
+//!
+//! let doc = XfdfDocument::parse(r##"<xfdf xmlns="http://ns.adobe.com/xfdf/">
+//!   <annots>
+//!     <highlight page="0" rect="100,700,300,720" color="#FFFF00">note</highlight>
+//!     <square page="0" rect="100,500,300,650" width="2" color="#FF0000"/>
+//!   </annots>
+//! </xfdf>"##)?;
+//! # let output = std::env::temp_dir().join(format!("pdfxml-quick-start-{}.pdf", std::process::id()));
+//! # let output = output.as_path();
+//!
+//! // XFDF -> PDF（新建一个 PDF）
+//! PdfAnnotationExporter::new().export_to_new_pdf(&doc, output)?;
+//!
+//! // PDF -> XFDF
+//! let read_back = PdfAnnotationExporter::new().load_annotations_from_pdf(output)?;
+//! assert_eq!(read_back.annotations.len(), 2);
+//! let xfdf = read_back.to_xfdf_string()?;
+//! # let _ = std::fs::remove_file(output);
+//! # Ok::<(), pdfxml::PdfXmlError>(())
+//! ```
+//!
+//! 从文件读、往已有 PDF 里合并、查看解析诊断，分别见 [`load_xfdf_with_options`]、
+//! [`export_annotations`] 和 [`XfdfDocument::parse_with_report`]。
+//!
+//! # 支持的注释类型
+//!
+//! 便签（`text`）、四类标记（`highlight` / `underline` / `strikeout` / `squiggly`）、自由文本（`freetext`）、
+//! 方框和圆（`square` / `circle`）、直线（`line`）、多边形和折线（`polygon` / `polyline`）、
+//! 墨迹（`ink`）、图章（`stamp`）、插入符（`caret`）、链接（`link`）和弹窗（`popup`）。
+//!
+//! 还没实现的类型（`redact`、`fileattachment`、`sound`、表单控件 `widget`）在 XFDF 里原样保留：
+//! 写回 XFDF 时不丢，但不会写进 PDF。表单字段（`<fields>`）同样只做往返，不会填写 PDF 表单。
+//! 转换成 PDF 之前可以用 [`XfdfDocument::pdf_conversion_warnings`] 查一下会丢什么。
+//!
+//! # 几个约定
+//!
+//! - **页码从 0 开始。** XFDF 注释的 `page` 属性就是从 0 起算的，`page="0"` 是第一页。
+//!   例外是页内链接目的地的 `Page` 属性：读取时默认从 1 起算（可以用 [`LinkPageNumbering`] 改），
+//!   写出时固定从 1 起算，和 WebViewer 一致。
+//! - **坐标是 PDF 磅，原点在页面左下角**，向右、向上为正。矩形写成 `left,bottom,right,top`，
+//!   1 磅等于 1/72 英寸，A4 是 595 × 842 磅。
+//! - **颜色写成 `#RRGGBB`**（`RRGGBB` 也行），保存在字符串字段里，用 [`Color::from_hex`] 解析。
+//! - **带中文的自由文本**写进 PDF 时需要系统里有中文字体（在 Windows、macOS、Linux 的常见位置查找），
+//!   或者用环境变量 `PDFXML_CJK_FONT` 指定字体文件。
+//!
+//! # 解析遇到问题时
+//!
+//! 默认是兼容模式：属性无效、缺少必需属性这类问题不会让解析失败，数据按默认值处理，
+//! 问题记在 [`XfdfDiagnostic`] 里返回。要求输入必须干净时，把 [`XfdfParseMode::Strict`] 打开，
+//! 这样遇到第一个警告就返回错误。
+//!
+//! 读 PDF 时同理：不支持的注释类型不会让整个文件读不了，而是列在
+//! [`PdfReadReport::skipped`] 里交给调用方。
+//!
+//! # 资源与安全
+//!
+//! - XML 解析不允许 DTD 和外部实体，库不会访问任何外部地址。
+//! - XFDF 里引用的 PDF（`<f href="...">`）只是保存路径，库不会去打开它。
+//! - 链接动作只转成数据：支持网页地址、页内跳转和命名目的地，JavaScript、Launch、远程动作
+//!   既不会被识别，也不会被执行。
+//! - 解析 XFDF 有默认的输入大小和数量上限，见 [`XfdfParseOptions`]。
+//! - 解析和读取过程中的提示通过 [`log`] 输出。程序里没有接入日志实现时，看不到这些信息。
+//!
+//! # 兼容性
+//!
+//! 库的行为以 Apryse WebViewer 12.2.1 为对照。已经核对过的部分和已知的差异，
+//! 记录在仓库里的 `ANNOTATION_SUPPORT.md` 和 `WEBVIEWER_COMPATIBILITY_PLAN.md`；
+//! 各项功能的用法和限制见 `SDK_GUIDE.md`。
+
+#![warn(missing_docs)]
 
 /// 注释数据结构模块。
 ///
@@ -44,10 +112,10 @@ pub mod xfdf;
 
 pub use annotation::*;
 pub use error::{PdfXmlError, Result};
-pub use pdf::PdfAnnotationExporter;
+pub use pdf::{PdfAnnotationExporter, PdfReadReport, SkippedAnnotation};
 pub use xfdf::{
-    XfdfDiagnostic, XfdfDiagnosticCode, XfdfDiagnosticSeverity, XfdfDocument, XfdfField,
-    XfdfIds, XfdfParseMode, XfdfParseOptions, XfdfParseReport, XFDF_NAMESPACE,
+    LinkPageNumbering, XfdfDiagnostic, XfdfDiagnosticCode, XfdfDiagnosticSeverity,
+    XfdfDocument, XfdfField, XfdfIds, XfdfParseMode, XfdfParseOptions, XfdfParseReport, XFDF_NAMESPACE,
 };
 
 use std::fs;
@@ -56,9 +124,10 @@ use std::path::Path;
 
 /// 从磁盘读取一个 XFDF 文件，并解析成 [`XfdfDocument`]。
 ///
-/// 可以把它理解成“两步合成一步”：
-/// 1. 先把文件内容读出来
-/// 2. 再把读到的 XML 解析成程序能直接使用的数据结构
+/// 相当于 [`load_xfdf_with_options`] 用默认（兼容）选项解析、只返回文档：
+/// 文件大小上限是默认的 64 MiB，解析过程中的警告只写日志，不返回给调用方。
+///
+/// 文件必须是 UTF-8 编码。XFDF 里 `<f href>` 引用的 PDF 不会被打开。
 ///
 /// # 示例
 ///
@@ -79,8 +148,35 @@ pub fn load_xfdf(path: impl AsRef<Path>) -> Result<XfdfDocument> {
     Ok(report.document)
 }
 
-/// 有输入大小限制、兼容策略和结构化诊断的文件加载入口。
-/// 不会访问 XFDF 的 f/href、URI 或扩展资源。
+/// 从磁盘读取 XFDF 文件并解析，可以自定义选项，并把解析过程中的诊断返回给调用方。
+///
+/// 和 [`load_xfdf`] 的区别：
+///
+/// - 可以改选项：严格模式、页内链接的页码基数、资源上限，见 [`XfdfParseOptions`]。
+/// - 诊断会返回，不只是写日志。
+/// - 文件大小按 [`max_input_bytes`](XfdfParseOptions::max_input_bytes) 限制，超限时在读完之前就报错，
+///   不会把超大文件整个读进内存。
+///
+/// 文件必须是 UTF-8 编码。XFDF 里 `<f href>` 引用的 PDF、链接里的地址都不会被访问。
+///
+/// # 错误
+///
+/// - 文件打不开或读不了：[`PdfXmlError::PdfProcessing`]。
+/// - 文件超过大小限制、不是 UTF-8、内容不符合 XFDF 的预期：[`PdfXmlError::InvalidXfdfFormat`]。
+///   严格模式下出现警告级的诊断也是这一类。
+/// - 不是合法的 XML：[`PdfXmlError::XmlParse`]。
+///
+/// # 示例
+///
+/// ```no_run
+/// use pdfxml::{load_xfdf_with_options, XfdfDiagnosticSeverity, XfdfParseOptions};
+///
+/// let report = load_xfdf_with_options("annotations.xfdf", &XfdfParseOptions::default())?;
+/// for diagnostic in report.diagnostics.iter().filter(|d| d.severity == XfdfDiagnosticSeverity::Warning) {
+///     println!("第 {} 字节处：{}", diagnostic.byte_offset, diagnostic.message);
+/// }
+/// # Ok::<(), pdfxml::PdfXmlError>(())
+/// ```
 pub fn load_xfdf_with_options(
     path: impl AsRef<Path>,
     options: &XfdfParseOptions,
@@ -103,9 +199,8 @@ pub fn load_xfdf_with_options(
 
 /// 从 PDF 中读取注释，并转换成项目统一使用的 [`XfdfDocument`]。
 ///
-/// 这样做的好处是：
-/// - 后面可以继续复用同一套数据结构
-/// - 测试和导出 XFDF 的逻辑也都能继续复用
+/// 相当于 [`PdfAnnotationExporter::load_annotations_from_pdf`] 的简便写法：不支持的注释类型
+/// 只写日志。需要把跳过了哪些告诉用户时，用 [`load_annotations_from_pdf_with_report`]。
 ///
 /// # 示例
 ///
@@ -121,7 +216,29 @@ pub fn load_annotations_from_pdf(path: impl AsRef<Path>) -> Result<XfdfDocument>
     exporter.load_annotations_from_pdf(path.as_ref())
 }
 
-/// 把 PDF 里的注释直接导出成一个标准 XFDF 文件。
+/// 读 PDF 注释，并报告哪些注释被跳过及原因。
+///
+/// 遇到不支持的类型或读不了的字段时不会静默丢弃：能读的注释照常返回，
+/// 其余的列在 [`PdfReadReport::skipped`] 里，由调用方决定怎么提示。
+///
+/// # 示例
+///
+/// ```no_run
+/// use pdfxml::load_annotations_from_pdf_with_report;
+///
+/// let report = load_annotations_from_pdf_with_report("annotated.pdf")?;
+/// println!("读到 {} 条，跳过 {} 条", report.document.annotations.len(), report.skipped.len());
+/// # Ok::<(), pdfxml::PdfXmlError>(())
+/// ```
+pub fn load_annotations_from_pdf_with_report(path: impl AsRef<Path>) -> Result<PdfReadReport> {
+    let mut exporter = PdfAnnotationExporter::new();
+    exporter.load_annotations_from_pdf_with_report(path.as_ref())
+}
+
+/// 把 PDF 里的注释直接导出成一个 XFDF 文件，相当于“读出注释”加“写出 XFDF”两步。
+///
+/// 读不了的注释会被跳过（只写日志），不会出现在导出的 XFDF 里。
+/// 原来的 PDF 不会被修改；`output_xfdf` 已有文件时会被覆盖。
 ///
 /// # 示例
 ///
@@ -142,14 +259,15 @@ pub fn export_pdf_annotations_to_xfdf(
     Ok(())
 }
 
-/// 把已经解析好的注释导出成 PDF。
+/// 把已经解析好的注释导出成 PDF，不需要自己创建导出器。
 ///
 /// 规则很简单：
-/// - 如果给了 `target_pdf`，就把注释合并进已有 PDF
-/// - 如果没有给 `target_pdf`，就新建一个 PDF 来放这些注释
+/// - 给了 `target_pdf`：把注释合并进这个已有的 PDF，原文件不会被修改
+/// - 没给 `target_pdf`：新建一个 PDF 来放这些注释
 ///
-/// 这个函数适合直接给 SDK 调用方使用。
-/// 如果你需要更细的控制，也可以直接使用 [`PdfAnnotationExporter`]。
+/// 两种方式的具体行为、页面大小和出错条件分别见
+/// [`PdfAnnotationExporter::export_to_existing_pdf`] 和 [`PdfAnnotationExporter::export_to_new_pdf`]。
+/// 需要改页面大小或重复使用导出器时，直接用 [`PdfAnnotationExporter`]。
 ///
 /// # 示例
 ///

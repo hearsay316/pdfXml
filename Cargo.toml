@@ -17,6 +17,7 @@ include = [
     "ANNOTATION_SUPPORT.md",
     "src/**/*.rs",
     "tests/**/*.rs",
+    "tests/fixtures/**/*",
     "examples/**/*.xfdf",
     "examples/**/*.xml"
 ]

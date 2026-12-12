@@ -7,7 +7,7 @@
     </link>
     <link name="next-page" page="0" rect="80,650,300,675">
       <contents>跳转到第二页，适应页面</contents>
-      <Dest><Fit Page="1"/></Dest>
+      <Dest><Fit Page="2"/></Dest>
     </link>
     <caret name="insert" page="1" rect="100,650,120,675" color="#CC3333" flags="print">
       <contents>在此插入文字</contents>

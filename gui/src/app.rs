@@ -1,6 +1,7 @@
 use crate::service::{self, AnnotationOverview, ConversionMode};
 use gpui_kit::component::{
     button::{Button, ButtonVariants},
+    checkbox::Checkbox,
     input::{Input, InputState},
     label::Label,
     scroll::ScrollableElement,
@@ -13,6 +14,7 @@ use gpui_kit::{
     div, px, App, AppContext, ClickEvent, Context, Entity, IntoElement, ParentElement,
     PathPromptOptions, Render, Styled, Window,
 };
+use pdfxml::LinkPageNumbering;
 use std::path::{Path, PathBuf};
 
 pub struct PdfXmlGuiApp {
@@ -20,6 +22,7 @@ pub struct PdfXmlGuiApp {
     xfdf_path: Entity<InputState>,
     pdf_path: Entity<InputState>,
     output_dir: Entity<InputState>,
+    settings: service::ConvertSettings,
     overview: AnnotationOverview,
     status_message: String,
     error_message: Option<String>,
@@ -32,6 +35,7 @@ impl PdfXmlGuiApp {
             xfdf_path: cx.new(|cx| InputState::new(window, cx)),
             pdf_path: cx.new(|cx| InputState::new(window, cx)),
             output_dir: cx.new(|cx| InputState::new(window, cx)),
+            settings: service::ConvertSettings::default(),
             overview: AnnotationOverview::default(),
             status_message: "准备就绪".to_string(),
             error_message: None,
@@ -240,7 +244,7 @@ impl PdfXmlGuiApp {
             self.set_error("请先选择输入文件", cx);
             return;
         }
-        match service::load_annotation_overview(self.mode, Path::new(&input)) {
+        match service::load_annotation_overview(self.mode, Path::new(&input), self.settings) {
             Ok(overview) => {
                 let total = overview.total_annotations;
                 self.overview = overview;
@@ -281,6 +285,7 @@ impl PdfXmlGuiApp {
                     Path::new(&xfdf),
                     &output,
                     Some(Path::new(&pdf)),
+                    self.settings,
                 )
             }
             ConversionMode::PdfToXfdf => {
@@ -294,7 +299,7 @@ impl PdfXmlGuiApp {
                     self.set_error(message, cx);
                     return;
                 }
-                service::convert(self.mode, Path::new(&pdf), &output, None)
+                service::convert(self.mode, Path::new(&pdf), &output, None, self.settings)
             }
         };
 
@@ -525,6 +530,23 @@ impl Render for PdfXmlGuiApp {
                 .text_color(theme.muted_foreground),
             );
 
+        // ── Options for XFDF → PDF ─────────────────────────────────────
+        // 页内链接的页码基数只影响读进来的 XFDF，PDF → XFDF 方向用不上，所以只在这个方向显示。
+        let zero_based_link_pages = (self.mode == ConversionMode::XfdfToPdf).then(|| {
+            Checkbox::new("zero-based-link-pages")
+                .label("页内链接的页码从 0 起算（兼容 0.1.x）")
+                .tooltip("默认从 1 起算，和 WebViewer 一致。0.1.x 版写出的 XFDF 请勾选，否则链接会跳到下一页。")
+                .checked(self.settings.link_page_numbering == LinkPageNumbering::ZeroBased)
+                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                    this.settings.link_page_numbering = if *checked {
+                        LinkPageNumbering::ZeroBased
+                    } else {
+                        LinkPageNumbering::OneBased
+                    };
+                    cx.notify();
+                }))
+        });
+
         // ── Settings card ───────────────────────────────────────────────
         let settings_card = div()
             .v_flex()
@@ -552,6 +574,7 @@ impl Render for PdfXmlGuiApp {
             )
             .child(mode_tabs)
             .child(fields)
+            .children(zero_based_link_pages)
             .child(
                 div()
                     .h_flex()

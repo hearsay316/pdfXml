@@ -1,20 +1,29 @@
-//! Bounded XML parsing and XFDF structure validation. No external entities or resources are loaded.
+//! 有上限的 XML 解析和 XFDF 结构校验。不加载外部实体，也不访问任何外部资源。
 use super::*;
 use quick_xml::events::Event;
 use quick_xml::NsReader;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// 解析出来的一个 XML 元素。
 #[derive(Debug)]
 pub(super) struct XmlNode {
+    /// 源文件里写出来的名字，带前缀，例如 `pdf:custom`。
     name: String,
+    /// 去掉前缀后的本地名，例如 `highlight`。XFDF 的结构判断都用它。
     local: String,
+    /// 解析后的命名空间地址；元素没有前缀、也没声明默认命名空间时是 `None`。
     namespace: Option<String>,
+    /// 属性，键是源文件里的写法（带前缀，例如 `xml:space`）。按名字排序，所以输出稳定。
     attrs: BTreeMap<String, String>,
+    /// 这个元素的作用域里生效的命名空间声明（含从祖先继承的）。
     namespaces: BTreeMap<String, String>,
+    /// 子节点，保持文档顺序：文本和子元素交错。
     children: Vec<XmlPart>,
+    /// 元素起始标签在输入里的字节偏移，诊断里的 `byte_offset` 取自这里。
     offset: u64,
 }
 
+/// 元素的孩子：要么是子元素，要么是一段文本。
 #[derive(Debug)]
 enum XmlPart {
     Element(XmlNode),
@@ -135,6 +144,7 @@ pub(super) fn decode_escaped_text(text: &str) -> Option<String> {
     changed.then_some(decoded)
 }
 
+// XML 1.0 允许出现在文档里的字符范围。控制字符里只允许制表、换行、回车。
 fn check_xml_chars(text: &str) -> Result<()> {
     if text.chars().any(|c| !matches!(c, '\u{9}' | '\u{A}' | '\u{D}' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..='\u{10FFFF}')) {
         return Err(invalid("XML 包含非法字符"));
@@ -142,7 +152,7 @@ fn check_xml_chars(text: &str) -> Result<()> {
     Ok(())
 }
 
-// XML 1.0 NCName: namespace prefixes and local names cannot contain a colon.
+// XML 1.0 的 NCName：命名空间前缀和本地名里不能有冒号。
 fn valid_ncname(name: &str) -> bool {
     fn start(c: char) -> bool {
         matches!(c, 'A'..='Z' | '_' | 'a'..='z' | '\u{C0}'..='\u{D6}' |
@@ -160,6 +170,10 @@ fn valid_ncname(name: &str) -> bool {
         })
 }
 
+// 把带前缀的名字解析成（命名空间, 本地名）。
+//
+// 按 XML 规范：没有前缀的属性不属于任何命名空间（默认命名空间对它不生效）；
+// 没有前缀的元素属于当前声明的默认命名空间。`xml` 前缀固定指向标准地址，不需要声明。
 fn expanded_name(
     name: &str,
     namespaces: &BTreeMap<String, String>,
@@ -192,6 +206,8 @@ fn expanded_name(
     }
 }
 
+// 检查命名空间声明本身是否合法：`xml` 前缀只能绑定到标准地址，
+// 保留的命名空间地址不能绑到别的名字上，带前缀的声明不能是空地址。
 fn validate_namespace_binding(key: &str, value: &str) -> Result<()> {
     const XML: &str = "http://www.w3.org/XML/1998/namespace";
     const XMLNS: &str = "http://www.w3.org/2000/xmlns/";
@@ -210,6 +226,8 @@ fn validate_namespace_binding(key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+// 把新节点挂到栈顶元素（当前打开的元素）下面。栈是空的说明它就是根元素；
+// 已经有根元素又来一个，说明文档里有多个根，是错误。
 fn append_node(stack: &mut [XmlNode], root: &mut Option<XmlNode>, node: XmlNode) -> Result<()> {
     if let Some(parent) = stack.last_mut() {
         parent.children.push(XmlPart::Element(node));
@@ -219,7 +237,10 @@ fn append_node(stack: &mut [XmlNode], root: &mut Option<XmlNode>, node: XmlNode)
     Ok(())
 }
 
-/// Used by serialization too, so manually constructed extra attributes/raw XML cannot corrupt output.
+/// 把 XML 读成一棵节点树，并按选项限制输入大小、节点数量和嵌套深度。
+///
+/// 序列化（`to_xfdf_string`）也用它来复查自己的输出，
+/// 所以手工构造的扩展属性或原始 XML 里要是混进了坏数据，会在返回给调用方之前被发现。
 pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode> {
     if xml.len() > options.max_input_bytes {
         return Err(invalid(format!(
@@ -343,19 +364,25 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
     root.ok_or_else(|| invalid("XML 缺少根元素"))
 }
 
+// 一次解析过程里累积的状态。
 struct Context<'a> {
     options: &'a XfdfParseOptions,
+    // 到目前为止的诊断，按出现的先后排列。
     diagnostics: Vec<XfdfDiagnostic>,
+    // 根元素没有声明命名空间时置位：此时它的子孙即使没有前缀也算作 XFDF（历史兼容格式）。
     allow_unbound: bool,
     annotation_count: usize,
 }
 
 impl Context<'_> {
+    // 这个元素算不算 XFDF 自己的元素：命名空间是 XFDF 的，或者（根元素没声明命名空间时）自己也没有前缀。
     fn is_xfdf(&self, node: &XmlNode) -> bool {
         node.namespace.as_deref() == Some(XFDF_NAMESPACE)
             || (node.namespace.is_none() && self.allow_unbound)
     }
 
+    // 记录一条诊断。只有 PreservedExtension 是 Info 级，其余都是 Warning；
+    // 严格模式下 Warning 直接变成错误，整个解析失败。
     fn issue(
         &mut self,
         node: &XmlNode,
@@ -519,6 +546,11 @@ impl Context<'_> {
                 _ => true,
             };
             if !valid {
+                if key == "callout" && value.trim().is_empty() {
+                    // WebViewer 对没有引出线的自由文本会写 callout=""，等价于没给。
+                    attrs.remove(key);
+                    continue;
+                }
                 self.issue(
                     node,
                     XfdfDiagnosticCode::InvalidAttribute,
@@ -527,7 +559,7 @@ impl Context<'_> {
                 attrs.remove(key);
             }
         }
-        for (standard, legacy) in [("intent", "IT"), ("style", "border-style")] {
+        for (standard, legacy) in [("intent", "IT"), ("style", "border-style"), ("interior-color", "interiorcolor")] {
             if !XfdfDocument::is_known_attr(&node.local, standard) { continue; }
             if let (Some(a), Some(b)) = (attrs.get(standard), attrs.get(legacy)) {
                 if a != b {
@@ -558,12 +590,17 @@ impl Context<'_> {
         Ok(())
     }
 
+    // 解析一条注释。`node` 是注释元素；弹窗会带 `parent`，里面是父注释的名字和属性。
+    //
+    // 能建的交给 XfdfDocument::build_annotation；建不起来的（属性矛盾、链接目标不合法……）
+    // 不让整个文件失败，而是记一条诊断，把原始 XML 放进 unsupported_annotations，XFDF 往返时不丢。
     fn annotation(
         &mut self,
         node: &XmlNode,
         output: &mut XfdfDocument,
         parent: Option<(&str, &HashMap<String, String>)>,
     ) -> Result<()> {
+        // 每条注释（包括没实现的类型）都计数，避免用大量不支持的注释绕过上限。
         self.annotation_count += 1;
         if self.annotation_count > self.options.max_annotations {
             return Err(invalid("注释数量超过限制"));
@@ -685,6 +722,24 @@ impl Context<'_> {
                 }
                 "popup" => popups.push(child),
                 "Dest" | "OnActivation" if node.local == "link" => {}
+                "vertices" if matches!(node.local.as_str(), "polygon" | "polyline") => {
+                    // 子元素写法（规范、WebViewer、Acrobat）：分号分隔的 x,y 对。
+                    let text = child.text();
+                    match normalize_vertices(&text) {
+                        Some(normalized) => {
+                            if let Some(attribute) = attrs.get("vertices") {
+                                if normalize_vertices(attribute).as_deref() != Some(normalized.as_str()) {
+                                    self.issue(node, XfdfDiagnosticCode::InvalidAttribute,
+                                        "vertices 子元素与同名属性不一致，优先使用子元素")?;
+                                }
+                                attrs.remove("vertices");
+                            }
+                            attrs.insert("_vertices".into(), normalized);
+                        }
+                        None => self.issue(child, XfdfDiagnosticCode::InvalidAttribute,
+                            "vertices 子元素不是成对的坐标，忽略；可能影响 PDF 转换")?,
+                    }
+                }
                 _ => {
                     attrs.insert(format!("_xml:{index}"), child.xml());
                     self.issue(
@@ -702,7 +757,6 @@ impl Context<'_> {
                 }
                 if let Annotation::FreeText(text) = &mut annotation {
                     if text.callout.is_some() {
-                        if !attrs.contains_key("width") { text.width = 1.0; }
                         match text.base.intent.as_deref() {
                             None => text.base.intent = Some("FreeTextCallout".into()),
                             Some("FreeTextCallout") => {},
@@ -744,6 +798,9 @@ impl Context<'_> {
     }
 }
 
+// 解析入口。先把输入读成节点树，再按 XFDF 的文档结构逐个处理根元素的子元素：
+// `fields`、`annots`，增量命令格式的 `add` / `modify` / `delete`，以及 `f`、`ids`。
+// 根元素不是 `xfdf`、或者命名空间不是 XFDF 的，直接拒绝。
 pub(super) fn parse(xml: &str, options: &XfdfParseOptions) -> Result<XfdfParseReport> {
     let root = read_xml(xml, options)?;
     if root.local != "xfdf"
@@ -799,6 +856,23 @@ pub(super) fn parse(xml: &str, options: &XfdfParseOptions) -> Result<XfdfParseRe
             "annots" => {
                 for annotation in child.elements() {
                     context.annotation(annotation, &mut doc, None)?;
+                }
+            }
+            // 增量命令格式：add/modify 里是完整的注释，delete 里只有被删注释的名字。
+            "add" | "modify" => {
+                for annotation in child.elements() {
+                    context.annotation(annotation, &mut doc, None)?;
+                }
+            }
+            "delete" => {
+                let ids: Vec<&XmlNode> = child.elements().filter(|n| n.local == "id" && context.is_xfdf(n)).collect();
+                for id in ids {
+                    let name = id.text().trim().to_string();
+                    if name.is_empty() {
+                        context.issue(id, XfdfDiagnosticCode::MissingAttribute, "命令格式的 delete/id 没有注释名，忽略")?;
+                        continue;
+                    }
+                    doc.deleted_annotation_ids.push(name);
                 }
             }
             "f" => {
@@ -877,12 +951,16 @@ pub(super) fn parse(xml: &str, options: &XfdfParseOptions) -> Result<XfdfParseRe
     })
 }
 
+// 解析注释的 `flags` 属性，返回 PDF 的标志位。支持三种写法：
+// 逗号或空白分隔的名字（`print,nozoom`，不分大小写）、带 `0x` 的十六进制、
+// 以及不带前缀的十六进制（旧版本写出的格式）。空串等价于 0。有不认识的名字就返回 `None`。
 pub(super) fn parse_flags(value: &str) -> Option<u32> {
     let value = value.trim();
     if value.is_empty() {
         return Some(0);
     }
-    // Legacy releases wrote unprefixed hexadecimal numbers. Keep that interpretation.
+    // 空串按 0 处理；`0x` / `0X` 开头的是带前缀的十六进制。
+    // 整串都是十六进制数字时按不带前缀的十六进制解释，这是为了读旧版本写出的 flags。
     if let Some(hex) = value
         .strip_prefix("0x")
         .or_else(|| value.strip_prefix("0X"))
@@ -914,6 +992,8 @@ pub(super) fn parse_flags(value: &str) -> Option<u32> {
     Some(flags)
 }
 
+// 把标志位写回 XFDF 的 `flags` 属性：十个已知的位写成逗号分隔的名字（`print,nozoom`）。
+// 出现未知位时改写成 `0x` 十六进制，保证一个位都不丢。
 pub(super) fn flags_string(flags: u32) -> String {
     if flags & !1023 != 0 {
         return format!("0x{flags:X}");
@@ -938,6 +1018,8 @@ pub(super) fn flags_string(flags: u32) -> String {
     .join(",")
 }
 
+// 解析 `dashes` 属性：逗号分隔的数字。空串表示空数组（实线）。
+// 其余情况要求每个数都非负且有限，并且至少有一个正数，否则画不出可见的虚线，返回 `None`。
 pub(super) fn parse_dashes(value: &str) -> Option<Vec<f32>> {
     let values = if value.trim().is_empty() {
         Vec::new()
@@ -962,6 +1044,7 @@ fn valid_numbers(value: &str, group: usize, multiple: bool) -> bool {
             .all(|v| v.trim().parse::<f32>().is_ok_and(f32::is_finite))
 }
 
+// 解析链接的 `highlight` 属性，接受完整写法和单字母缩写。没写时按阅读器的默认行为取反色（Invert）。
 pub(super) fn highlight_mode(value: Option<&str>) -> Result<LinkHighlightMode> {
     Ok(match value.unwrap_or("Invert") {
         "None" | "N" => LinkHighlightMode::None,
@@ -972,6 +1055,7 @@ pub(super) fn highlight_mode(value: Option<&str>) -> Result<LinkHighlightMode> {
     })
 }
 
+// 要求元素恰好有一个子元素，并且和它同命名空间；结构对不上就报错，不猜。
 fn only_child<'a>(node: &'a XmlNode, namespace: Option<&str>) -> Result<&'a XmlNode> {
     let children = node.elements().collect::<Vec<_>>();
     if children.len() != 1 || children[0].namespace.as_deref() != namespace {
@@ -983,6 +1067,9 @@ fn only_child<'a>(node: &'a XmlNode, namespace: Option<&str>) -> Result<&'a XmlN
     Ok(children[0])
 }
 
+// 解析 `<Dest>` 里的目的地：`<Named Name="..."/>` 是命名目的地；
+// 其余是 `<模式 Page="N" …/>`，模式（XYZ、Fit、FitH……）决定后面有几个参数。
+// WebViewer 对“沿用阅读器当前值”的参数写空串，这里和没写同样处理成 `None`。
 fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget> {
     let child = only_child(node, node.namespace.as_deref())?;
     if child.local == "Named" {
@@ -999,15 +1086,20 @@ fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget>
         .attrs
         .get("Page")
         .ok_or_else(|| invalid("Link 目的地缺少 Page"))?
+        .trim()
         .parse::<usize>()
         .map_err(|_| invalid("无效 Link Page"))?;
+    // `Page` 的页码基数由调用方决定：默认从 1 起算（WebViewer），可选历史的从 0 起算。
+    let page = options.link_page_numbering.page_to_index(page)
+        .ok_or_else(|| invalid("Link 目的地的 Page 小于 1（页码从 1 起算）"))?;
     if page > options.max_page_index {
         return Err(invalid("Link 目标页码超过限制"));
     }
     let mut parameters = Vec::new();
     for name in mode.parameter_names() {
-        let parameter = match child.attrs.get(*name) {
-            Some(value) if value != "null" => {
+        // WebViewer 对"沿用阅读器当前值"的参数写空串（Zoom=""），等价于 null。
+        let parameter = match child.attrs.get(*name).map(|value| value.trim()) {
+            Some(value) if !value.is_empty() && value != "null" => {
                 let n = value
                     .parse::<f64>()
                     .map_err(|_| invalid(format!("无效目的地参数 {name}")))?;
@@ -1029,6 +1121,8 @@ fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget>
     })
 }
 
+// 找出链接的目标。XFDF 里写目标的方式有四种：`uri` 属性、`dest` 属性、`<Dest>` 子元素、
+// 以及包着动作的 `<OnActivation>` 子元素。声明了多个就报错，不替调用方挑一个。
 fn link_target(node: &XmlNode, options: &XfdfParseOptions) -> Result<Option<LinkTarget>> {
     let candidates = node
         .elements()

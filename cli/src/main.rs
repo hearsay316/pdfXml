@@ -21,8 +21,9 @@ use anyhow::Result;
 use clap::Parser;
 use log::{info, warn};
 use pdfxml::{
-    export_annotations, export_pdf_annotations_to_xfdf, load_annotations_from_pdf,
-    load_xfdf_with_options, XfdfDiagnosticSeverity, XfdfParseMode, XfdfParseOptions,
+    export_annotations, export_pdf_annotations_to_xfdf, load_annotations_from_pdf_with_report,
+    load_xfdf_with_options, LinkPageNumbering, XfdfDiagnosticSeverity, XfdfParseMode,
+    XfdfParseOptions,
 };
 use std::env;
 use std::path::{Path, PathBuf};
@@ -65,6 +66,11 @@ struct Args {
     #[arg(long)]
     from_pdf: bool,
 
+    /// 页内跳转目的地 `Page` 的页码基数。`one`（默认，Apryse WebViewer 的写法）：`Page="1"` 是第一页；
+    /// `zero`（本工具 0.1.x 的历史写法）：`Page="0"` 是第一页。
+    #[arg(long, value_name = "one|zero", default_value = "one", value_parser = ["one", "zero"])]
+    link_pages: String,
+
     /// 严格校验 XFDF；遇到无效属性、历史结构或不支持的注释时失败。
     #[arg(long, conflicts_with = "from_pdf")]
     strict: bool,
@@ -72,6 +78,13 @@ struct Args {
     /// 是否输出更详细的日志。
     #[arg(short, long)]
     verbose: bool,
+}
+
+fn link_page_numbering(value: &str) -> LinkPageNumbering {
+    match value {
+        "zero" => LinkPageNumbering::ZeroBased,
+        _ => LinkPageNumbering::OneBased,
+    }
 }
 
 fn resolve_existing_path(path: &Path) -> Option<PathBuf> {
@@ -155,11 +168,22 @@ fn main() -> Result<()> {
     if args.from_pdf {
         info!("开始从 PDF 导出 XFDF: {:?}", input_path);
 
-        let xfdf_doc = load_annotations_from_pdf(&input_path)?;
+        let report = load_annotations_from_pdf_with_report(&input_path)?;
+        let xfdf_doc = report.document;
         info!("读取完成，发现 {} 条注释", xfdf_doc.annotations.len());
 
         if xfdf_doc.annotations.is_empty() {
             warn!("警告：未找到任何注释");
+        }
+        // 读不了的注释不能只在日志里一闪而过：每一条都列出来，摘要里也写明总数。
+        for skipped in &report.skipped {
+            warn!(
+                "跳过第 {} 页的 {} 注释{}: {}",
+                skipped.page + 1,
+                skipped.subtype,
+                skipped.name.as_deref().map(|name| format!(" {name:?}")).unwrap_or_default(),
+                skipped.reason
+            );
         }
 
         export_pdf_annotations_to_xfdf(&input_path, &output_path)?;
@@ -168,11 +192,18 @@ fn main() -> Result<()> {
         println!("XFDF 已成功导出到: {}", output_path.display());
         println!("\n导出摘要:");
         println!("  - 注释总数: {}", xfdf_doc.annotations.len());
+        if !report.skipped.is_empty() {
+            println!("  - 跳过: {} 条（不支持的类型或读不了的字段，见上方警告）", report.skipped.len());
+        }
         return Ok(());
     }
 
     // 走到这里，就表示当前方向是 “XFDF -> PDF”。
     info!("开始处理 XFDF 文件: {:?}", input_path);
+    info!(
+        "页内跳转的 Page 按 {} 起算（--link-pages 可改）",
+        if args.link_pages == "one" { 1 } else { 0 }
+    );
 
     let options = XfdfParseOptions {
         mode: if args.strict {
@@ -180,6 +211,7 @@ fn main() -> Result<()> {
         } else {
             XfdfParseMode::Compatible
         },
+        link_page_numbering: link_page_numbering(&args.link_pages),
         ..XfdfParseOptions::default()
     };
     let report = load_xfdf_with_options(&input_path, &options)?;

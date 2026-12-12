@@ -99,9 +99,9 @@ fn test_round_trip_pdf_to_xfdf() {
     let xml = loaded.to_xfdf_string().expect("Failed to serialize xfdf");
     assert!(xml.contains("<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xml:space=\"preserve\">"));
     assert!(xml.contains("<contents>First comment</contents>"));
-    assert!(xml.contains("<text name=\"note-1\" page=\"0\" rect=\"100,700,250,730\" title=\"Alice\" subject=\"Comment 1\" color=\"#FF0000\">"));
+    assert!(xml.contains("<text name=\"note-1\" page=\"0\" rect=\"100,700,250,730\" title=\"Alice\" subject=\"Comment 1\" color=\"#FF0000\" icon=\"Note\">"));
     assert!(xml.contains("<square page=\"0\" rect=\"50,600,200,620\" color=\"#FFFF00\" style=\"solid\" width=\"2\"/>"));
-    assert!(xml.contains("<circle page=\"1\" rect=\"100,500,300,550\" color=\"#00FF00\" style=\"solid\" width=\"3\" interiorcolor=\"#FFCCCC\"/>"));
+    assert!(xml.contains("<circle page=\"1\" rect=\"100,500,300,550\" color=\"#00FF00\" style=\"solid\" width=\"3\" interior-color=\"#FFCCCC\"/>"));
 }
 
 #[test]
