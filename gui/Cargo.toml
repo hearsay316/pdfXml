@@ -7,7 +7,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
-pdfxml = { path = "..", version = "0.1.1" }
+pdfxml = { path = "..", version = "0.2.0" }
 # GPUI Kit pins the matching GPUI snapshot (`gpui-pre`) and bundles the
 # component library plus default icon assets. Do not depend on the Zed git
 # repository directly: its HEAD moves and breaks the build.

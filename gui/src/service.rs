@@ -247,30 +247,14 @@ mod tests {
     #[test]
     fn zero_based_link_pages_are_an_opt_in() {
         // `<Dest Page="1">` 默认是第一页（WebViewer 的读法）；打开兼容开关后是第二页，也就是 pdfxml 0.1.x 的读法。
-        //
-        // 新建的系统临时目录偶尔会被杀毒软件或索引器占着，报“拒绝访问”，所以建目录和写文件都稍等再试。
-        fn retry(mut action: impl FnMut() -> std::io::Result<()>) {
-            let mut attempts = 0;
-            loop {
-                match action() {
-                    Ok(()) => break,
-                    Err(error) if attempts < 20 && error.kind() == std::io::ErrorKind::PermissionDenied => {
-                        attempts += 1;
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                    }
-                    Err(error) => panic!("{error}"),
-                }
-            }
-        }
         let dir = std::env::temp_dir().join(format!("pdfxml-gui-test-{}", std::process::id()));
-        retry(|| std::fs::create_dir_all(&dir));
+        std::fs::create_dir_all(&dir).expect("temp dir should be writable");
         let input = dir.join("links.xfdf");
-        retry(|| {
-            std::fs::write(
-                &input,
-                r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots><link page="0" rect="0,0,10,10"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="1" Top="500"/></Dest></GoTo></Action></OnActivation></link><text page="1" rect="0,0,10,10">second page</text></annots></xfdf>"#,
-            )
-        });
+        std::fs::write(
+            &input,
+            r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots><link page="0" rect="0,0,10,10"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="1" Top="500"/></Dest></GoTo></Action></OnActivation></link><text page="1" rect="0,0,10,10">second page</text></annots></xfdf>"#,
+        )
+        .expect("test xfdf should be writable");
         let link_pages: Vec<usize> = [
             ConvertSettings::default(),
             ConvertSettings {

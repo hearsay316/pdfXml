@@ -1,6 +1,6 @@
 # pdfxml SDK 详细说明
 
-> 当前仓库源码的 XFDF/Link/Caret 与高级注释属性升级尚未发布。新诊断 API 与公开类型迁移见第 9 节，已发布的 `0.1.1` 不包含这些新增能力。
+> 0.2.0 包含 XFDF / Link / Caret 与高级注释属性升级，XFDF 与 Apryse WebViewer 12.2.1 互通。新诊断 API、公开类型迁移和不兼容变化见第 9 节；`0.1.1` 不包含这些能力。
 
 这份文档是给“第一次接触这个项目的人”准备的。
 
@@ -481,7 +481,7 @@ assert_eq!(document.fields[0].values().collect::<Vec<_>>(), ["first", "second"])
 - 未建模注释属性和子元素的 XFDF 保留不等于 PDF 映射；FreeText Callout/Fringe 已打通字典和 AP，仍未映射的扩展应检查 `pdf_conversion_warnings()`。
 - XFDF 的旧 `IT` / `border-style` 输入读为 `intent` / `style`；导出时 `intent` 与 `IT` 两个都写（见 9.7）。PDF 回读可能明确输出原来隐含的实线边框，不能依赖 XML 字面完全相同。
 
-本批不直接发布或修改包版本。由于以上公开类型变化，后续发版应按破坏性升级处理，不能作为 `0.1.x` 的普通补丁发布。
+以上公开类型变化会影响源码兼容性，所以这批变化按破坏性升级发布在 `0.2.0`，不是 `0.1.x` 的补丁。
 
 ### 9.5 可运行示例与边界
 
@@ -552,7 +552,7 @@ assert!(document.pdf_conversion_warnings().is_empty());
 - Callout 伸出原边界时导出会扩大 PDF Rect/BBox 并重算 RD，以保护端点和文字框；因此首次 PDF 回读的 Rect/Fringe 可能不同，但文字框位置不变，原 SDK 对象不被修改。
 - 这些字段支持新 PDF 和合并已有 PDF；导出时校验手工构造值，失败不会覆盖已有输出。类型化字段应作为唯一数据来源，不要在 `extra` 中再塞同名属性。
 
-### 9.7 与 Apryse WebViewer 互通（当前源码，尚未发布）
+### 9.7 与 Apryse WebViewer 互通（0.2.0）
 
 依据 WebViewer 12.2.1 实跑结果调整，细节和剩余差距见 `WEBVIEWER_COMPATIBILITY_PLAN.md`。验收工具在 `tools/webviewer-check/`。
 

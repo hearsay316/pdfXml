@@ -52,7 +52,7 @@ pdfxml --from-pdf -i annotated.pdf -o exported.xfdf
 pdfxml -i annotations.xfdf -t original.pdf -o annotated.pdf -v
 ```
 
-#### 严格 XFDF 校验（当前源码，尚未发布）
+#### 严格 XFDF 校验（0.2.0 新增）
 
 ```bash
 cargo run -p pdfxml-cli -- --strict -i examples/interactive.xfdf -o interactive.pdf
@@ -82,7 +82,7 @@ PDF 里读不了的注释（不支持的类型，例如涂黑；或字段损坏�
 - `-t, --target-pdf <FILE>`：目标 PDF
 - `--from-pdf`：从 PDF 导出 XFDF
 - `--link-pages <one|zero>`：页内跳转 `Page` 的页码基数，默认 `one`
-- `--strict`：严格校验 XFDF 输入（当前源码新增）
+- `--strict`：严格校验 XFDF 输入（0.2.0 新增）
 - `-v, --verbose`：详细日志
 
 ### 路径解析
@@ -159,7 +159,7 @@ pdfxml --from-pdf -i annotated.pdf -o exported.xfdf
 pdfxml -i annotations.xfdf -t original.pdf -o annotated.pdf -v
 ```
 
-#### Strict XFDF validation (unreleased source)
+#### Strict XFDF validation (new in 0.2.0)
 
 ```bash
 cargo run -p pdfxml-cli -- --strict -i examples/interactive.xfdf -o interactive.pdf
@@ -190,7 +190,7 @@ disappear silently: each one produces a warning and the summary states how many 
 - `-t, --target-pdf <FILE>`: target PDF
 - `--from-pdf`: export XFDF from PDF
 - `--link-pages <one|zero>`: page numbering of internal link `Page`, default `one`
-- `--strict`: validate XFDF input strictly (new in current source)
+- `--strict`: validate XFDF input strictly (new in 0.2.0)
 - `-v, --verbose`: verbose logging
 
 ### Path resolution

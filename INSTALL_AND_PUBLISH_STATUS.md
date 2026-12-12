@@ -9,12 +9,9 @@
 
 ## 1. 当前推荐的使用方式
 
-当前项目**优先推荐通过 Git 仓库使用**，包括：
+`pdfxml` 和 `pdfxml-cli` 的 0.1.0、0.1.1 已经发布到 crates.io，直接从 crates.io 安装即可。
 
-- 直接安装 CLI
-- 在 Rust 项目里通过 Git 依赖库 `pdfxml`
-
-目前还**没有正式发布到 crates.io**。
+0.2.0 还没有发布。要提前使用 0.2.0，通过 Git 仓库（见 2.1 和 3.1）。
 
 ---
 
@@ -22,7 +19,7 @@
 
 ### 2.1 通过 Git 直接安装
 
-这是当前最推荐的 CLI 安装方式：
+发布版直接从 crates.io 安装：`cargo install pdfxml-cli`（目前是 0.1.1）。要装还没发布的 0.2.0，用 Git：
 
 ```bash
 cargo install --git https://github.com/hearsay316/pdfXml.git --package pdfxml-cli
@@ -58,7 +55,7 @@ cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/WTchbOFP.pdf -o examples
 
 ### 3.1 通过 Git 依赖接入
 
-在你的 `Cargo.toml` 里加入：
+发布版直接写 `pdfxml = "0.1.1"`（0.2.0 发布后改成 `"0.2.0"`）。要用还没发布的 0.2.0，在你的 `Cargo.toml` 里加入：
 
 ```toml
 [dependencies]
@@ -157,7 +154,7 @@ pdfxml/
 
 - 已经可以通过 Git 安装 CLI
 - 已经可以通过 Git 依赖方式接入库
-- 尚未正式发布到 crates.io
+- 0.1.0、0.1.1 已发布到 crates.io；0.2.0 已准备好，待发布
 
 ### 6.2 为什么现在不急着发 crates.io
 
@@ -167,7 +164,7 @@ pdfxml/
 - 保留完整示例链路
 - 先让开发者通过 Git 直接使用
 
-### 6.3 如果以后发布到 crates.io
+### 6.3 发布到 crates.io 的顺序
 
 推荐发布顺序：
 
@@ -176,7 +173,7 @@ pdfxml/
 
 原因：
 
-- `pdfxml-cli` 依赖 `pdfxml = "0.1.0"`
+- `pdfxml-cli` 依赖 `pdfxml = "0.2.0"`
 - 所以要先让库包进入 registry，CLI 包才能正常完成独立发布校验
 
 ---
@@ -236,6 +233,6 @@ cargo package -p pdfxml --allow-dirty --list
 
 当前最稳妥的使用方式是：
 
-- **CLI：通过 Git 安装 `pdfxml-cli`**
-- **库：通过 Git 依赖 `pdfxml`**
-- **发布：暂不急着 crates.io，等需要时按 `pdfxml` -> `pdfxml-cli` 顺序发布**
+- **CLI：`cargo install pdfxml-cli`**；要 0.2.0 就先通过 Git 安装
+- **库：`pdfxml = "0.1.1"`**；要 0.2.0 就先通过 Git 依赖
+- **发布：先发 `pdfxml`，再发 `pdfxml-cli`**

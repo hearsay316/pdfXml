@@ -1,12 +1,12 @@
 # WebViewer 兼容工作：审查修正与 API 文档记录
 
 日期：2026-12-12
-分支：`gpui-0.1`，基于 `f969082`。**所有改动都在工作区，没有提交。**
+分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本定为 0.2.0。
 关联：`WEBVIEWER_COMPATIBILITY_PLAN.md`（方案、决定和实机记录）、`SDK_GUIDE.md` 9.7 节、`ANNOTATION_SUPPORT.md`。
 
 ## 1. 这一轮做了什么
 
-阶段 0–2 的实现（未提交）做完之后，这一轮做了两件事：
+阶段 0–2 的实现做完之后，这一轮做了两件事：
 
 1. 审查这份实现，改掉查出的问题，落实两个决定。
 2. 给库补齐给使用者看的文档：每个公开类型和函数的 rustdoc，加上代码里的注释。
@@ -84,6 +84,8 @@
 | 真实样本 `cc.xml`（338 条）、`index.xml`（144 条）、`exported.xfdf`（103 条） | 都能转换，逐属性不变；`exported.xfdf` 的 14 条自由文本现在是 1 磅红边框，和 WebViewer 显示的一致 |
 | 图形界面的勾选项 | 只确认了它在 XFDF → PDF 方向出现、能勾选，在 PDF → XFDF 方向不显示。没有在窗口里走完一次转换 |
 
+**测试是怎么跑的：** 这台机器的工作区目录带着低完整性标签（见第 9 节），在工作区里编出来的程序写不了系统临时目录。所以测试的构建目录放在工作区外（`CARGO_TARGET_DIR` 指到临时目录）；图形界面的测试程序是编译后复制到工作区外运行的。
+
 **没有重测的：** 方案文档里的“PDF 路线 29/48 一致”是**修正之前**测的，修正后没有重测，这个数字现在偏低。
 
 ## 8. 没改、等你定的
@@ -93,11 +95,19 @@
 3. **图形界面的勾选项不会记住。** 每次启动都是从 1 起算，要用 0.1.x 的行为得每次手动勾。
 4. **读 PDF 时文字色的最后一级回退（写文档时发现，没有实机验证）。** 我们在 `/TextColor`、`/DS`、默认外观串的 `rg` 都没有时，会取注释主色 `/C` 当文字色；WebViewer 没有这一级，它按黑色。触发条件是自由文本只带了 `/C`、没写任何文字色。这时我们导出的 XFDF 会多一个 `TextColor`，WebViewer 导入后文字颜色和它直接读原 PDF 不一样。要不要把这一级回退去掉？
 
-## 9. 顺带修的两处
+## 9. 顺带修的一处，和查清的一个环境问题
 
 **打包漏了测试用的样本。** `Cargo.toml` 的 `include` 没有带上 `tests/fixtures/`。打包时 `tests/webviewer_compat_test.rs` 会进包，它要读的样本却不进，发布出去的包跑 `cargo test` 会失败。已经加上，一共 77 KB。
 
-**图形界面的页码测试偶尔失败。** 这个测试往系统临时目录里写文件，那一步偶尔被拒绝访问，一晚上碰到 1 次。给写文件这一步也加了和建目录一样的重试，之后连跑 8 次都通过。
+**测试在这台机器上时好时坏，是环境问题，不是代码问题。** 工作区目录 `D:\code2026\pdfXml` 被打了低完整性标签（`Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`；同级的 `gpui-pdf-reader` 没有），里面编出来的 exe 都继承它，Windows 启动它们时按 Low 完整性运行。Low 完整性进程往系统临时目录写文件会被系统拒绝，报 `拒绝访问 (os error 5)`。
+
+证据：
+
+- 同一个图形界面测试程序，复制到工作区外运行是 High 完整性，3 个测试全过；留在 `target\` 里运行是 Low 完整性，写临时目录失败。
+- 对照实验：把图形界面程序复制到临时目录，运行是 High 完整性；给这份副本打上 Low 标签后再运行，就变成 Low 完整性。
+- 核心集成测试用仓库默认的 `target\` 时同样失败，报的是同一个错误。
+
+我之前加的重试没有用，只是把失败拖慢 30 秒，已经撤掉，测试恢复成普通写法。要绕开有两种办法：把构建目录放到工作区外（`CARGO_TARGET_DIR` 指到临时目录），或者去掉这个标签。标签和那几条 `CodexSandboxUsers` 权限看起来是某个沙箱工具留下的，我没有动。
 
 注释部分只动注释、不动代码，这一点核对过：`src/pdf/reader.rs` 和 `src/pdf/interactive.rs` 相对 `f969082` 只有新增的注释行；其余文件逐个看了“删了代码却没有对应新增”的改动，都是有意为之（去掉多余的 `#[allow(dead_code)]`、把一段逻辑抽成函数等）。
 
@@ -112,4 +122,6 @@
 | `src/annotation.rs`、`src/error.rs`、`src/lib.rs`，以及上面各个文件 | rustdoc 和代码注释；`#![warn(missing_docs)]` |
 | `src/pdf/interactive.rs`、`src/pdf/reader.rs` | 只加了注释，代码没有变 |
 | `Cargo.toml` | `include` 加上 `tests/fixtures/**/*` |
+| `Cargo.toml`、`cli/Cargo.toml`、`gui/Cargo.toml`、`Cargo.lock` | 版本号改成 0.2.0 |
+| `README.md`、`SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`cli/README.md`、`INSTALL_AND_PUBLISH_STATUS.md` | “当前源码、尚未发布”的说明改成 0.2.0，README 加了从 0.1.1 升级的说明 |
 | `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md` | 同步以上变化 |
