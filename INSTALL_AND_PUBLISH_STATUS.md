@@ -168,13 +168,18 @@ pdfxml/
 
 推荐发布顺序：
 
-1. 先发布库包：`pdfxml`
-2. 再发布 CLI 包：`pdfxml-cli`
+1. 先发布库包：`cargo publish -p pdfxml --registry crates-io`
+2. 再发布 CLI 包：`cargo publish -p pdfxml-cli --registry crates-io`
 
 原因：
 
 - `pdfxml-cli` 依赖 `pdfxml = "0.2.0"`
 - 所以要先让库包进入 registry，CLI 包才能正常完成独立发布校验
+
+注意：
+
+- `--registry crates-io` 要带上。cargo 里配了镜像时（`~/.cargo/config.toml` 里有 `[source.crates-io]` 的 `replace-with`），不带这个参数 `cargo publish` 会报错退出
+- 发布后不能删除，同一个版本号也不能重发，最多只能标记为撤回。上传前先加 `--dry-run` 空跑一遍
 
 ---
 
