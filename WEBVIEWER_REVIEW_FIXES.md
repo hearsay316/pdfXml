@@ -1,7 +1,7 @@
 # WebViewer 兼容工作：审查修正与 API 文档记录
 
 日期：2026-12-12
-分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本定为 0.2.0。
+分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本 0.2.0 已发布到 crates.io（标签 `0.2.0`，提交 `a49df5e`）。
 关联：`WEBVIEWER_COMPATIBILITY_PLAN.md`（方案、决定和实机记录）、`SDK_GUIDE.md` 9.7 节、`ANNOTATION_SUPPORT.md`。
 
 ## 1. 这一轮做了什么
