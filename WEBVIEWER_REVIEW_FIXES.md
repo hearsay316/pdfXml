@@ -79,7 +79,7 @@
 | `cargo test -p pdfxml --doc` | 34 个文档测试通过 |
 | `cargo test -p pdfxml-gui` | 3 个测试通过 |
 | `cargo doc --no-deps -p pdfxml`（`RUSTDOCFLAGS="-D warnings"`） | 0 个警告 |
-| `cargo package -p pdfxml`（打完包再从包里编译一遍） | 通过，35 个文件，2.2 MB；`Cargo.lock` 里没有被撤回的依赖 |
+| `cargo package -p pdfxml`（打完包再从包里编译一遍） | 通过，35 个文件，2.2 MB；打进包里的 `Cargo.lock` 没有被撤回的依赖 |
 | 14 条写法各异的自由文本，我们写成 PDF 后让 WebViewer 读 | 13 条的边框色、文字色、填充色、线宽和 WebViewer 直接导入同一份 XFDF 一致，控制台 0 个报错；剩下 1 条是第 5 节的有意例外 |
 | WebViewer 导出的 XFDF，修正后的工具转成 PDF | 48 条注释读入，控制台 0 个报错 |
 | 真实样本 `cc.xml`（338 条）、`index.xml`（144 条）、`exported.xfdf`（103 条） | 都能转换，逐属性不变；`exported.xfdf` 的 14 条自由文本现在是 1 磅红边框，和 WebViewer 显示的一致 |
@@ -124,6 +124,6 @@
 | `src/pdf/interactive.rs`、`src/pdf/reader.rs` | 只加了注释，代码没有变 |
 | `Cargo.toml` | `include` 加上 `tests/fixtures/**/*` |
 | `Cargo.toml`、`cli/Cargo.toml`、`gui/Cargo.toml`、`Cargo.lock` | 版本号改成 0.2.0 |
-| `Cargo.lock` | 测试依赖 `fastrand` 从已被 crates.io 撤回的 2.4.0 升到 2.4.1。它只由 `tempfile` 带进来，不影响库的使用者 |
+| `Cargo.lock` | 两个已被 crates.io 撤回的依赖换成未撤回的版本：测试依赖 `fastrand` 2.4.0 → 2.4.1；`pin-project-lite` 0.2.17 → 0.2.19（`chrono` 在 wasm 目标上带进来的）。锁文件里另有 3 个被撤回的包（`async-executor`、两个 `spin`）只属于图形界面的依赖链，不进发布包，没有动 |
 | `README.md`、`SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`cli/README.md`、`INSTALL_AND_PUBLISH_STATUS.md` | “当前源码、尚未发布”的说明改成 0.2.0，README 加了从 0.1.1 升级的说明 |
 | `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md` | 同步以上变化 |
