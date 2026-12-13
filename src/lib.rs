@@ -81,8 +81,8 @@
 //!
 //! # 兼容性
 //!
-//! 库的行为以 Apryse WebViewer 12.2.1 为对照。已经核对过的部分和已知的差异，
-//! 记录在仓库里的 `ANNOTATION_SUPPORT.md` 和 `WEBVIEWER_COMPATIBILITY_PLAN.md`；
+//! 库的行为以 Apryse WebViewer 12.2.1 为对照。照着它的哪些规则做、已知的差异，
+//! 记录在仓库里的 `docs/webviewer.md`；每种注释支持到什么程度见 `ANNOTATION_SUPPORT.md`；
 //! 各项功能的用法和限制见 `SDK_GUIDE.md`。
 
 #![warn(missing_docs)]

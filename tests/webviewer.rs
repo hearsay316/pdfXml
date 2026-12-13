@@ -2,7 +2,7 @@
 //!
 //! `tests/fixtures/webviewer/` 里是它自己写出来的文件（长数据换成了占位符），
 //! 和一份照规范手写的样例。
-//! 注释里的问题编号（#1 到 #23）指 `WEBVIEWER_COMPATIBILITY_PLAN.md` 里的编号。
+//! 注释里的问题编号（#1 到 #23）指 `docs/history/WEBVIEWER_COMPATIBILITY_PLAN.md` 里的编号。
 
 mod common;
 
