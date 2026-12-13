@@ -7,7 +7,7 @@ use std::path::Path;
 
 // 把整个 PDF 读进内存并解析。只接受照文件原样读出来的交叉引用表，
 // 唯一的例外是一种已知的不规范写法（见 inline_xref_separator），在内存里兼容它。
-pub(super) fn load_document(input_path: &Path) -> Result<Document> {
+pub(in crate::pdf) fn load_document(input_path: &Path) -> Result<Document> {
     let mut bytes = fs::read(input_path)
         .map_err(|error| PdfXmlError::PdfProcessing(format!("加载PDF失败: {error}")))?;
 
