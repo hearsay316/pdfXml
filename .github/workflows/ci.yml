@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -37,8 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
       - run: python tools/check_quotes.py
@@ -52,7 +52,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -68,7 +68,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       # 带中文的自由文本要从中文字体里取字形。测试会画中文，所以 Linux 上先装一个。
@@ -81,18 +81,16 @@ jobs:
           RUSTDOCFLAGS: -D warnings
 
   # 图形界面的依赖多、编译慢，单独放一个任务。
-  # 第一次先设成失败也不拦住整个 CI，等三个系统都确认能过了，再去掉 continue-on-error。
   gui:
     name: 图形界面 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -122,12 +120,12 @@ jobs:
           - os: macos-latest
             executable: target/debug/pdfxml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.x"
       - if: matrix.os == 'ubuntu-latest'
@@ -138,7 +136,6 @@ jobs:
           python tools/output_baseline.py collect ${{ matrix.executable }} -o before.txt
           python tools/output_baseline.py collect ${{ matrix.executable }} -o after.txt
           python tools/output_baseline.py compare before.txt after.txt
-      # 仓库里的基线是在 Windows 上收集的。带中文的输出取决于中文字体，所以只在 Windows 上和它比。
-      - name: 和仓库里提交的基线比
-        if: matrix.os == 'windows-latest'
-        run: python tools/output_baseline.py check ${{ matrix.executable }}
+      # 这里不和 tools/baseline/outputs.txt 比：那份基线是在一台 Windows 机器上收集的，
+      # CI 的机器上装的中文字体不一样，带中文的输出会对不上。要比基线，在自己的机器上运行
+      # python tools/output_baseline.py check，见 tools/README.md。
