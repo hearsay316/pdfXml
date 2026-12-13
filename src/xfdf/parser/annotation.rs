@@ -8,7 +8,7 @@ use super::*;
 impl Context<'_> {
     // 解析一条注释。`node` 是注释元素；弹窗会带 `parent`，里面是父注释的名字和属性。
     //
-    // 能建的交给 XfdfDocument::build_annotation；建不起来的（属性矛盾、链接目标不合法……）
+    // 能建的交给 build_annotation；建不起来的（属性矛盾、链接目标不合法……）
     // 不让整个文件失败，而是记一条诊断，把原始 XML 放进 unsupported_annotations，XFDF 往返时不丢。
     pub(super) fn annotation(
         &mut self,

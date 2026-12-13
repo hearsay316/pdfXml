@@ -4,11 +4,7 @@
 
 use super::*;
 
-/// 把“注释类型 + 属性字典 + 文本内容”组装成真正的 `Annotation`。
-///
-/// 可以把它理解成解析阶段的“最后一道装配工序”。
-/// 前面的 `parse` 负责把 XML 里的字符串先收集起来，
-/// 这里再根据标签类型决定应该创建哪一种注释结构体。
+/// 按标签名把属性字典建成 [`Annotation`]。公共字段由 `build_base` 整理。
 pub(super) fn build_annotation(
     annotation_type: &str,
     attrs: &HashMap<String, String>,
@@ -137,7 +133,7 @@ pub(super) fn build_annotation(
             },
         }),
         "ink" => {
-            // 处理 inklist 数据
+            // 每一笔是 attrs 里 `_inklist` 的一段，各笔之间用 \x1b 分隔（见 annotation.rs）。
             let ink_list_data = attrs
                 .get("_inklist")
                 .map(|s| s.split('\x1b').map(String::from).collect())
@@ -189,10 +185,8 @@ pub(super) fn build_annotation(
         }
     })
 }
-/// 把“零散的字符串属性”整理成统一的基础字段。
-/// 例如 page、rect、title、color 这些，
-/// 不管最终是 Text 还是 Highlight，都会先经过这里。
-pub(super) fn build_base(
+/// 公共字段：每种注释都有的名字、页码、位置、颜色、日期这些，再加上没进模型的扩展属性。
+fn build_base(
     annotation_type: &str,
     attrs: &HashMap<String, String>,
     content: &str,

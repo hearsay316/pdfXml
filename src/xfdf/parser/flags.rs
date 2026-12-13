@@ -8,8 +8,6 @@ pub(in crate::xfdf) fn parse_flags(value: &str) -> Option<u32> {
     if value.is_empty() {
         return Some(0);
     }
-    // 空串按 0 处理；`0x` / `0X` 开头的是带前缀的十六进制。
-    // 整串都是十六进制数字时按不带前缀的十六进制解释，这是为了读旧版本写出的 flags。
     if let Some(hex) = value
         .strip_prefix("0x")
         .or_else(|| value.strip_prefix("0X"))

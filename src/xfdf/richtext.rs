@@ -7,7 +7,7 @@ use super::*;
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-// 正则表达式缓存 - 用于富文本解析
+// 依次是：换行标签、块级标签的结束标签、其余的标签。
 static HTML_BREAKS_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?is)<\s*br\s*/?\s*>").unwrap());
 
@@ -57,8 +57,6 @@ fn decode_numeric_entities(input: &str) -> String {
 // 从富文本里提取纯文本，用在注释只有富文本、没有正文的场合。
 // 换行标签和块级标签的结束标签变成换行，其余标签去掉，再解码实体；每行里的连续空白压成一个空格。
 pub(super) fn extract_plain_text_from_richtext(input: &str) -> String {
-    // 有些 XFDF 会把内容放在富文本里，里面带 HTML 标签。
-    // 这里尽量保留换行/段落语义，再做基础实体解码。
     let normalized_breaks = HTML_BREAKS_PATTERN.replace_all(input, "\n").to_string();
     let normalized_blocks = HTML_BLOCKS_PATTERN
         .replace_all(&normalized_breaks, "\n")

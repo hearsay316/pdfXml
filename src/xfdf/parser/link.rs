@@ -59,7 +59,6 @@ fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget>
     }
     let mut parameters = Vec::new();
     for name in mode.parameter_names() {
-        // WebViewer 对沿用阅读器当前值的参数写空串或 NaN，都等价于 null。
         let parameter = match child.attrs.get(*name).map(|value| value.trim()) {
             Some(value) if !value.is_empty() && value != "null" => {
                 let n = value

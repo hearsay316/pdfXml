@@ -4,10 +4,7 @@
 
 use super::*;
 
-/// 根据标签名判断：它是不是我们支持的注释类型。
-///
-/// 比如 `text`、`highlight`、`square`、`polyline` 都算。
-/// 如果不是这里列出的标签，解析器就不会把它当成注释对象来构建。
+// XFDF 里注释元素的标签名，包括还没实现的三种：fileattachment、sound、widget。
 pub(super) fn is_annotation_tag(tag: &str) -> bool {
     matches!(
         tag,
@@ -32,7 +29,7 @@ pub(super) fn is_annotation_tag(tag: &str) -> bool {
             | "widget"
     )
 }
-/// 属性名属于这个类型，但取值不认识时留在 `extra` 里，不丢。
+// 这个属性的值有没有进模型。没进的（例如不认识的边框样式名）留在 `extra` 里。
 pub(super) fn is_consumed(annotation_type: &str, key: &str, value: &str) -> bool {
     match key {
         "style" | "border-style" => BorderStyle::from_name(value).is_some(),
@@ -44,7 +41,7 @@ pub(super) fn is_consumed(annotation_type: &str, key: &str, value: &str) -> bool
         _ => true,
     }
 }
-/// 只消费当前类型实际建模的属性，避免同名扩展被其他类型吞掉。
+// 这个属性是不是这个类型的已知属性。不是的留在 `extra` 里：解析时原样保留，写出时原样写回。
 pub(super) fn is_known_attr(annotation_type: &str, key: &str) -> bool {
     if matches!(
         key,
@@ -107,7 +104,7 @@ pub(super) fn is_known_attr(annotation_type: &str, key: &str) -> bool {
         _ => false,
     }
 }
-/// 边框属性（`style`、`dashes`）只对画线的注释类型有意义；其他类型上同名属性按扩展保留。
+// 边框属性（`style`、`dashes`）只对画线的注释类型有意义；其他类型上同名属性按扩展保留。
 pub(super) fn supports_border(annotation_type: &str) -> bool {
     matches!(
         annotation_type,
