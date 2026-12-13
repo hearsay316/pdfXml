@@ -16,7 +16,13 @@ target/
 inspect_*.rs
 page_annots_dump.txt
 
-# 不放进仓库的大样例。它们留在本机，原因见 CODE_CLEANUP_PLAN.md 的 1.1 节
+# 不放进仓库的大文件。测试、文档里的命令和工具都读不到它们，
+# 从只有被跟踪文件的干净克隆跑 cargo test --workspace，161 个测试全过。
+#   exported345.xfdf 和 exported34.xfdf 内容相同
+#   mwnodbDo-cc-merged.pdf 和 cc.pdf 内容相同
+#   exported34.pdf 是旧版本工具的一份输出，没有地方引用
+#   *.json 是一份 AI 编程会话的导出，不是样例
+# 旧提交里还能取回，例如：git show 0.2.1:examples/exported34.pdf > exported34.pdf
 /examples/exported34.pdf
 /examples/exported345.xfdf
 /examples/mwnodbDo-cc-merged.pdf
