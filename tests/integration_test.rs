@@ -575,3 +575,18 @@ fn test_pdf_input_line_endpoints_use_the_shared_number_format() {
     assert_eq!(line.start.as_deref(), Some("80.2941,236.378"));
     assert_eq!(line.end.as_deref(), Some("236.7647,241.5278"));
 }
+
+#[test]
+fn test_sample_with_skipped_annotations_reads_as_committed() {
+    // 这份样例不到 1 KB，里面没有 NUL 字节，git 会把它当成文本。行尾一换，交叉引用表里的偏移就错了，
+    // 文档里拿它举的例子都会失败。仓库根目录的 .gitattributes 让 git 把 PDF 按二进制处理。
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/skipped-annotations.pdf"
+    );
+    let report = PdfAnnotationExporter::new()
+        .load_annotations_from_pdf_with_report(std::path::Path::new(path))
+        .expect("仓库里的样例应该读得出来");
+    assert_eq!(report.document.annotations.len(), 1);
+    assert_eq!(report.skipped.len(), 3);
+}
