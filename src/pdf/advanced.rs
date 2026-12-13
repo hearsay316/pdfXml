@@ -182,13 +182,15 @@ impl PdfAnnotationExporter {
         text_rect.right > text_rect.left && text_rect.top > text_rect.bottom
     }
 
-    /// `stroke` 是边框和引出线的颜色，由 `freetext_border` 决定；`None` 表示没有边框色，只画文字。
+    /// `stroke` 是边框和引出线的颜色，由 `freetext_border` 决定；`None` 表示没有边框色。
+    /// `background` 是铺满文本框的底色（XFDF 的 `color`）；`None` 表示没有底色。
     pub(super) fn build_freetext_appearance(
         document: &mut lopdf::Document,
         dict: &mut lopdf::Dictionary,
         annotation: &FreeTextAnnotation,
         spec: Option<&FreeTextRenderSpec>,
         stroke: Option<(f32, f32, f32)>,
+        background: Option<(f32, f32, f32)>,
     ) -> Result<Option<lopdf::Object>> {
         let (bounds, text_rect) = Self::freetext_text_area(annotation);
         if text_rect.right <= text_rect.left || text_rect.top <= text_rect.bottom {
@@ -224,6 +226,16 @@ impl PdfAnnotationExporter {
         let text_width = (text_rect.right - text_rect.left) as f32;
         let text_height = (text_rect.top - text_rect.bottom) as f32;
         let mut content = String::from("q\n/Opacity gs\n");
+        if let Some((r, g, b)) = background {
+            // 底色铺满整个文本框，内边距也在里面；边框、引出线和文字都画在它上面。
+            let (left, bottom, right, top) = annotation.fringe.as_ref()
+                .map(|fringe| (fringe.left, fringe.bottom, fringe.right, fringe.top)).unwrap_or_default();
+            content.push_str(&format!(
+                "{r} {g} {b} rg\n{} {} {} {} re\nf\n",
+                x - left as f32, y - bottom as f32,
+                text_width + (left + right) as f32, text_height + (bottom + top) as f32,
+            ));
+        }
         if let Some((r, g, b)) = stroke {
             content.push_str(&format!("{r} {g} {b} RG\n{r} {g} {b} rg\n{} w\n{}",
                 annotation.width, Self::border_dash_commands(&annotation.base)));
@@ -261,8 +273,10 @@ impl PdfAnnotationExporter {
         let inner_height = text_height - padding * 2.0;
         if let Some(spec) = spec.filter(|_| inner_width > 0.0 && inner_height > 0.0) {
             let local_rect = Rect { left: 0.0, bottom: 0.0, right: inner_width as f64, top: inner_height as f64 };
-            let text = if spec.is_cjk { Self::build_cjk_ap_stream(spec, Some(&local_rect))? }
-                else { Self::build_text_ap_stream(spec, Some(&local_rect)) };
+            // 底色已经在外层流里铺过，文字这一层不再铺：两层都铺的话，半透明时内层会叠深。
+            let text_spec = FreeTextRenderSpec { background: None, ..spec.clone() };
+            let text = if text_spec.is_cjk { Self::build_cjk_ap_stream(&text_spec, Some(&local_rect))? }
+                else { Self::build_text_ap_stream(&text_spec, Some(&local_rect)) };
             let mut xobjects = lopdf::Dictionary::new();
             xobjects.set("Text", lopdf::Object::Reference(document.add_object(text)));
             resources.set("XObject", xobjects);

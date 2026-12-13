@@ -722,6 +722,96 @@ fn appearance_content(pdf: &lopdf::Document, dict: &Dictionary) -> String {
         .into_owned()
 }
 
+/// The first `x y w h re` that follows a fill-colour operator, as the numbers written in the stream.
+fn first_fill_rect(content: &str) -> [f32; 4] {
+    let start = content.find(" rg\n").map(|at| at + " rg\n".len()).unwrap();
+    let end = start + content[start..].find(" re\n").unwrap();
+    let mut values = content[start..end].split(' ').map(|value| value.parse::<f32>().unwrap());
+    let mut rect = [0.0; 4];
+    for slot in &mut rect {
+        *slot = values.next().unwrap();
+    }
+    rect
+}
+
+#[test]
+fn freetext_background_is_painted_under_the_text() {
+    // #24: WebViewer paints a FreeText's `color` as the background of the text box. In a PDF it
+    // writes that colour to /C and fills the box in the appearance stream. We wrote /C but never
+    // painted, so viewers that draw the appearance stream showed no background at all.
+    let document = strict_parse(
+        r##"<freetext name="painted" page="0" rect="0,0,260,40" color="#FFE6A2"><contents>background</contents></freetext><freetext name="clear" page="0" rect="0,60,260,100"><contents>no background</contents></freetext>"##,
+    );
+    let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
+
+    let painted = exported_annotation(&pdf, "painted");
+    assert_eq!(painted.get(b"C").unwrap().as_array().unwrap().len(), 3, "/C still carries the background colour");
+    assert!(painted.get(b"IC").is_err(), "WebViewer never writes /IC on a FreeText, neither do we");
+    let content = appearance_content(&pdf, painted);
+    // The whole canvas is filled first, the text is drawn on top of it.
+    assert_eq!(first_fill_rect(&content), [0.0, 0.0, 260.0, 40.0], "{content}");
+    assert!(content.contains("0 0 0 rg\nBT\n"), "{content}");
+
+    let clear = exported_annotation(&pdf, "clear");
+    assert!(clear.get(b"C").is_err(), "no colour in the XFDF means no /C");
+    assert!(!appearance_content(&pdf, clear).contains(" re\nf\n"));
+}
+
+#[test]
+fn freetext_background_covers_the_whole_box_and_is_painted_once() {
+    // A fringe or a callout takes the outer-stream route, where the text lives in a nested form.
+    // The background is painted once, in the outer stream, over the whole box including the fringe;
+    // the nested text form must not paint it again, twice would darken it at less than full opacity.
+    let document = strict_parse(
+        r##"<freetext name="framed" page="0" rect="40,700,300,740" color="#FFE6A2" fringe="10,4,10,4"><contents>framed</contents></freetext><freetext name="leader" page="0" rect="320,700,520,740" color="#FFE6A2" callout="300,760,340,730" width="2"><contents>callout</contents></freetext>"##,
+    );
+    let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
+
+    for (name, box_width, box_height) in [("framed", 260.0, 40.0), ("leader", 200.0, 40.0)] {
+        let dict = exported_annotation(&pdf, name);
+        let content = appearance_content(&pdf, dict);
+        // The fill comes first, right after the opacity state, before any border or callout line.
+        assert!(content.starts_with("q\n/Opacity gs\n1 0.9019608 0.63529414 rg\n"), "{name}: {content}");
+        let [x, y, width, height] = first_fill_rect(&content);
+        assert!(width == box_width && height == box_height && x >= 0.0 && y >= 0.0, "{name}: {x} {y} {width} {height}");
+        // The nested text form carries no fill of its own.
+        let outer_id = dict.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+        let outer = pdf.get_object(outer_id).unwrap().as_stream().unwrap();
+        let nested_id = outer.dict.get(b"Resources").unwrap().as_dict().unwrap()
+            .get(b"XObject").unwrap().as_dict().unwrap().get(b"Text").unwrap().as_reference().unwrap();
+        let nested = pdf.get_object(nested_id).unwrap().as_stream().unwrap();
+        let nested_content = String::from_utf8_lossy(&nested.decompressed_content().unwrap_or_else(|_| nested.content.clone())).into_owned();
+        assert!(!nested_content.contains(" re\nf\n"), "{name}: {nested_content}");
+    }
+}
+
+#[test]
+fn freetext_without_text_still_gets_its_background() {
+    // An empty FreeText with a colour is a coloured box, which is what WebViewer shows for it.
+    let document = strict_parse(r##"<freetext name="swatch" page="0" rect="0,0,80,30" color="#FFDD4A"><contents></contents></freetext>"##);
+    let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
+    let content = appearance_content(&pdf, exported_annotation(&pdf, "swatch"));
+    assert!(content.starts_with("q\n1 "), "{content}");
+    assert!(content.ends_with(" rg\n0 0 80 30 re\nf\nQ\n"), "{content}");
+    assert!(!content.contains("BT"), "nothing to write: {content}");
+}
+
+#[test]
+fn freetext_background_is_painted_under_cjk_glyphs() {
+    let document = strict_parse(r##"<freetext name="cjk" page="0" rect="0,0,200,40" color="#FFE6A2"><contents>带底色的中文</contents></freetext>"##);
+    let file = NamedTempFile::new().unwrap();
+    // Drawing CJK text needs a Chinese font on the machine; without one the library reports it.
+    if let Err(error) = PdfAnnotationExporter::new().export_to_new_pdf(&document, file.path()) {
+        assert!(error.to_string().contains("中文字体"), "{error}");
+        return;
+    }
+    let pdf = lopdf::Document::load(file.path()).unwrap();
+    let content = appearance_content(&pdf, exported_annotation(&pdf, "cjk"));
+    // The background comes first, then the text colour the glyphs are filled with.
+    assert!(content.starts_with("q\n1 0.9019608 0.63529414 rg\n0 0 200 40 re\nf\n0 0 0 rg\n"), "{content}");
+    assert!(content.contains("f\nQ\n"), "{content}");
+}
+
 /// The start tag of the element exported for the annotation called `name`.
 fn start_tag<'a>(output: &'a str, name: &str) -> &'a str {
     let needle = format!("name=\"{name}\"");

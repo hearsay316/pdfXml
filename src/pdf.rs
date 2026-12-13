@@ -208,6 +208,14 @@ fn extract_fill_color_from_da(da: &str) -> (f32, f32, f32) {
         .unwrap_or((0.0, 0.0, 0.0))
 }
 
+// 外观流开头的背景填充：把整块画布涂成背景色。没有背景色时是空串，调用方不用再判断。
+fn background_commands(background: Option<(f32, f32, f32)>, width: f32, height: f32) -> String {
+    match background {
+        Some((r, g, b)) => format!("{r} {g} {b} rg\n0 0 {width} {height} re\nf\n"),
+        None => String::new(),
+    }
+}
+
 /// FreeText 的边框色：只认默认外观串里的第一个 `rg`，没有就是“无边框色”。
 ///
 /// WebViewer（12.2.1 实测）读 XFDF 和读 PDF 时都这样取边框色，`RG`、`g`、`k`、`sc` 一概不认。
@@ -385,6 +393,9 @@ struct FreeTextRenderSpec {
     // 是否包含中文/中日韩文字。
     // 这个标记会决定后面走“普通文字 AP”还是“字形轮廓 AP”。
     is_cjk: bool,
+    // 文本框的背景色，也就是 XFDF 的 `color`（PDF 的 `/C`）。`None` 表示没有底色。
+    // WebViewer 导入 XFDF 时把它铺满文本框，再在上面画边框和文字，这里照做。
+    background: Option<(f32, f32, f32)>,
 }
 
 // 这个结构体是给 ttf-parser 用的“画笔”。
@@ -681,6 +692,7 @@ impl PdfAnnotationExporter {
             da: apply_text_color_to_da(&Self::freetext_base_da(annotation, is_cjk), preferred_text_color),
             align,
             is_cjk,
+            background: Self::freetext_background(annotation),
         })
     }
 
@@ -752,9 +764,40 @@ impl PdfAnnotationExporter {
         }
         let rgb = spec
             .map(|s| extract_fill_color_from_da(&s.da))
-            .or_else(|| annotation.base.color.as_deref().and_then(Color::from_hex).map(|c| (c.r, c.g, c.b)))
+            .or_else(|| Self::freetext_background(annotation))
             .unwrap_or((0.0, 0.0, 0.0));
         (format!("{} {} {} rg {}", rgb.0, rgb.1, rgb.2, base_da), Some(rgb))
+    }
+
+    /// FreeText 的背景色，也就是 XFDF 的 `color`（PDF 的 `/C`）。
+    /// WebViewer 导入 XFDF 时把它铺满文本框，再在上面画边框和文字。
+    fn freetext_background(annotation: &FreeTextAnnotation) -> Option<(f32, f32, f32)> {
+        annotation.base.color.as_deref().and_then(Color::from_hex).map(|c| (c.r, c.g, c.b))
+    }
+
+    /// 只有一层底色、没有文字的外观流，给正文为空的 FreeText 用：它仍然是一块有底色的框。
+    fn build_background_ap_stream(rect: Option<&Rect>, background: (f32, f32, f32)) -> lopdf::Object {
+        // 画布和带文字的外观流一样大，都是注释矩形的宽高。
+        let (width, height) = match rect {
+            Some(rect) => (
+                ((rect.right - rect.left).abs() as f32).max(1.0),
+                ((rect.top - rect.bottom).abs() as f32).max(16.0),
+            ),
+            None => (100.0, 20.0),
+        };
+        let stream_dict = lopdf::Dictionary::from_iter(vec![
+            ("Type", lopdf::Object::Name(b"XObject".to_vec())),
+            ("Subtype", lopdf::Object::Name(b"Form".to_vec())),
+            ("BBox", lopdf::Object::Array(vec![
+                lopdf::Object::Real(0.0),
+                lopdf::Object::Real(0.0),
+                lopdf::Object::Real(width),
+                lopdf::Object::Real(height),
+            ])),
+        ]);
+        let fill = background_commands(Some(background), width, height);
+        let content = format!("q\n{fill}Q\n");
+        lopdf::Object::Stream(lopdf::Stream::new(stream_dict, content.into_bytes()))
     }
     // 这里专门负责“公共字段”。
     // 也就是说，只要大多数注释都会有的字段，
@@ -912,8 +955,10 @@ impl PdfAnnotationExporter {
             ));
         }
 
+        // 有底色时先把整块画布涂成背景色，再在上面画文字。
+        let background = background_commands(spec.background, width, height);
         let content = format!(
-            "q\n{} {} {} rg\nBT\n/{} {} Tf\n{}ET\nQ\n",
+            "q\n{background}{} {} {} rg\nBT\n/{} {} Tf\n{}ET\nQ\n",
             r, g, b, font_resource, font_size, text_ops
         );
 
@@ -968,7 +1013,9 @@ impl PdfAnnotationExporter {
         let top_baseline = (height - font_size).max(2.0) + font_size * 0.15;
         let max_lines = (((top_baseline - 2.0) / line_height).floor() as usize).max(1);
 
-        let mut content = format!("q\n{} {} {} rg\n", r, g, b);
+        // 有底色时先把整块画布涂成背景色，再填字形。
+        let background = background_commands(spec.background, width, height);
+        let mut content = format!("q\n{background}{} {} {} rg\n", r, g, b);
         let rendered = normalize_ap_text(&spec.contents);
         for (line_index, line) in rendered.lines().take(max_lines).enumerate() {
             let baseline = (top_baseline - line_index as f32 * line_height).max(2.0);
@@ -1698,8 +1745,9 @@ impl PdfAnnotationExporter {
             dict.set("LE", lopdf::Object::Name(annotation.head_style.name().as_bytes().to_vec()));
         }
         // 边框只在线宽大于 0、并且有边框色时才画（和 WebViewer 的判断一致）；
-        // 其余没有引出线、内边距和透明度的自由文本只画文字。
+        // 其余没有引出线、内边距和透明度的自由文本只画底色（写了颜色时）和文字。
         let border = annotation.width > 0.0 && stroke.is_some();
+        let background = Self::freetext_background(annotation);
         let ap_stream = if annotation.callout.is_some() || annotation.fringe.is_some()
             || border || annotation.base.opacity != 1.0 {
             // 内边距把矩形占满时画不出文字区域：只影响这一条注释，降级为不写外观并告警，
@@ -1708,13 +1756,14 @@ impl PdfAnnotationExporter {
                 warn!("第 {} 页的一条 FreeText 未生成外观流: 内边距未留下有效文字区域", annotation.base.page + 1);
                 None
             } else {
-                Self::build_freetext_appearance(document, &mut dict, annotation, spec.as_ref(), stroke)?
+                Self::build_freetext_appearance(document, &mut dict, annotation, spec.as_ref(), stroke, background)?
             }
         } else if let Some(spec) = spec {
             Some(if spec.is_cjk { Self::build_cjk_ap_stream(&spec, annotation.base.rect.as_ref())? }
                 else { Self::build_text_ap_stream(&spec, annotation.base.rect.as_ref()) })
         } else {
-            None
+            // 正文为空但写了颜色：仍然是一块有底色的框。
+            background.map(|background| Self::build_background_ap_stream(annotation.base.rect.as_ref(), background))
         };
         let Some(ap_stream) = ap_stream else { return Ok(dict); };
         let ap_stream_id = document.add_object(ap_stream);
