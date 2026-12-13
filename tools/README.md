@@ -102,7 +102,7 @@ python tools/check_docs.py
 - 链接点得开吗？
 - 写的路径在仓库里吗？
 
-标准写在[整理方案](../CODE_CLEANUP_PLAN.md#81-写文档的标准)里。
+九条标准写在[开发指南](../docs/develop.md#写文档)里。
 
 ```bash
 python tools/check_docs.py --run  # 不运行
