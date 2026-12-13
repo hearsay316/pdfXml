@@ -9,12 +9,11 @@
           文档之间写链接，不写在反引号里
   开头    第一屏写明给谁看、适用的版本、更新日期
 
-仓库里每个 Markdown 文件（没被跟踪、也没被忽略的也算）都要归入下面三类之一，否则算问题：
+仓库里每个 Markdown 文件（没被跟踪、也没被忽略的也算）都要归入下面两类之一，否则算问题：
 
   - 现行文档：开头带“给谁看”“适用”“更新”三样，按上面的标准检查。
     英文文档（文件名以 .en.md 结尾）只查链接和开头
   - 历史记录：开头带一句“这是历史记录”，不检查。docs/history/ 下的都算
-  - 执行中的方案：写在下面的 NOT_CHECKED 里
 
 用法（在仓库根目录运行）：
 
@@ -58,8 +57,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 文档里写的是“git clone 以后 cd pdfXml”，所以拷贝也叫这个名字
 REPO_DIR_NAME = "pdfXml"
 HISTORY_MARKER = "这是历史记录"
-# 执行中的方案。它记录的是分析过程，不按使用文档的标准写；归档时加上历史记录那一行。
-NOT_CHECKED = {"CODE_CLEANUP_PLAN.md"}
+# 执行中的方案写在这里。它记录的是分析过程，不按使用文档的标准写。
+# 归档时加上历史记录那一行，移进 docs/history/，再从这里拿掉。
+NOT_CHECKED = set()
 STATE_WORDS = ("当前", "现在", "目前", "尚未")
 VERSION_OR_DATE = re.compile(r"\d+\.\d+(\.\d+)?|\d{4}-\d{1,2}-\d{1,2}")
 BOOK_WORDS = ("即可", "予以")

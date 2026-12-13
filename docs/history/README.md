@@ -22,6 +22,7 @@
 | [WEBVIEWER_COMPATIBILITY_PLAN.md](WEBVIEWER_COMPATIBILITY_PLAN.md) | 2026-12-12 | 和 Apryse WebViewer 完全兼容的改造方案。24 个问题、分阶段的计划、三份实机记录 | 规则和实测结果在[和 WebViewer 互通](../webviewer.md)。还没做的阶段在[后续计划](../webviewer-plan.md) |
 | [WEBVIEWER_REVIEW_FIXES.md](WEBVIEWER_REVIEW_FIXES.md) | 2026-12-12 | 上一份方案做完后的代码审查。查出的问题怎么改的，0.2.1 里三个修复的验证记录 | [升级与迁移](../upgrading.md)、[和 WebViewer 互通](../webviewer.md) |
 | [INSTALL_AND_PUBLISH_STATUS.md](INSTALL_AND_PUBLISH_STATUS.md) | 2026-04 写，一直更新到 0.2.1 | 安装方法和发版的步骤 | [快速上手](../quickstart.md)、[命令行手册](../../cli/README.md)、[开发指南](../develop.md) |
+| [CODE_CLEANUP_PLAN.md](CODE_CLEANUP_PLAN.md) | 2026-12-13 | 代码和目录整理的方案。问题清单、14 个批次的计划和进度、验证的做法、需要你定的事 | 改代码的规矩、检查和发版在[开发指南](../develop.md)。0.3.0 的变化在[升级与迁移](../upgrading.md)。工具的用法在 [tools/ 的说明](../../tools/README.md) |
 
 ## 怎么用这些文档
 
