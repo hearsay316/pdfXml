@@ -2,13 +2,11 @@
 
 use crate::args::Args;
 use crate::report;
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use log::{info, warn};
-use pdfxml::{
-    export_annotations, export_pdf_annotations_to_xfdf, load_annotations_from_pdf_with_report,
-    load_xfdf_with_options,
-};
+use pdfxml::{export_annotations, load_annotations_from_pdf_with_report, load_xfdf_with_options};
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 按参数走一遍转换。出错时返回错误，由 `main` 打印出来。
@@ -98,15 +96,18 @@ fn xfdf_to_pdf(args: &Args, input_path: &Path, output_path: &Path) -> Result<()>
 fn pdf_to_xfdf(input_path: &Path, output_path: &Path) -> Result<()> {
     info!("开始从 PDF 导出 XFDF: {:?}", input_path);
 
+    // PDF 只读这一遍，读出来的注释直接写成 XFDF。
     let report = load_annotations_from_pdf_with_report(input_path)?;
     let xfdf_doc = report.document;
     info!("读取完成，发现 {} 条注释", xfdf_doc.annotations.len());
     if xfdf_doc.annotations.is_empty() {
         warn!("警告：未找到任何注释");
     }
+    // 库不为跳过的注释写日志：清单已经交回来了，由这里每条写一行。
     report::warn_skipped(&report.skipped);
 
-    export_pdf_annotations_to_xfdf(input_path, output_path)?;
+    fs::write(output_path, xfdf_doc.to_xfdf_string()?)
+        .with_context(|| format!("写入 XFDF 文件失败: {}", output_path.display()))?;
 
     info!("导出成功，输出文件: {:?}", output_path);
     report::print_xfdf_summary(&xfdf_doc, &report.skipped, output_path);

@@ -36,7 +36,8 @@ impl PdfAnnotationExporter {
                 .map(|n| String::from_utf8_lossy(n).to_string())
                 .unwrap_or_else(|| "未知".into());
 
-            // 每条读不了的注释只记一条日志，并且原样交给调用方（`skipped`）。
+            // 读不了的注释记进 `skipped`，原样交给调用方。这里不写日志：
+            // 清单交不交给调用方，由上面一层决定，日志也由那一层决定要不要记。
             let not_read = match Self::annotation_from_pdf_dict(document, annot_dict, page_index) {
                 Ok(Some(annotation)) => {
                     annotations.push(annotation);
@@ -56,11 +57,6 @@ impl PdfAnnotationExporter {
                     reason: err.to_string(),
                 },
             };
-            warn!(
-                "跳过第 {} 页的一条注释: {}",
-                page_index + 1,
-                not_read.reason
-            );
             skipped.push(not_read);
         }
 

@@ -190,8 +190,17 @@ impl PdfAnnotationExporter {
     /// # Ok::<(), pdfxml::PdfXmlError>(())
     /// ```
     pub fn load_annotations_from_pdf(&mut self, input_path: &Path) -> Result<XfdfDocument> {
-        self.load_annotations_from_pdf_with_report(input_path)
-            .map(|report| report.document)
+        let report = self.load_annotations_from_pdf_with_report(input_path)?;
+        // 这个方法不把跳过的条目交给调用方，所以每条写一条日志。
+        // 带清单的那个方法不写，免得调用方提示一遍、日志里再有一遍。
+        for skipped in &report.skipped {
+            warn!(
+                "跳过第 {} 页的一条注释: {}",
+                skipped.page + 1,
+                skipped.reason
+            );
+        }
+        Ok(report.document)
     }
 
     /// 读 PDF 注释，同时返回被跳过的注释（页、类型、原因）。
@@ -199,6 +208,7 @@ impl PdfAnnotationExporter {
     /// 和 [`load_annotations_from_pdf`](Self::load_annotations_from_pdf) 读的是同一批数据，
     /// 区别只是把跳过的条目交还给调用方，方便在界面上提示“有几条注释没有导入”。
     /// 表单控件（`Widget`）和不支持的类型（`FileAttachment`、`Redact` 等）都在 `skipped` 里。
+    /// 这个方法不为跳过的注释写日志，怎么提示由调用方决定。
     ///
     /// 个别 PDF 把交叉引用表的关键字和第一行数据写在同一行，严格按规范读会失败；
     /// 库会在内存里兼容这种写法，不改动原文件，并写一条日志。
