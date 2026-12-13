@@ -1,13 +1,16 @@
 [package]
 name = "pdfxml-gui"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Desktop GUI for converting XFDF/PDF annotations"
-license = "MIT"
+license.workspace = true
 publish = false
+# 图形界面依赖的 gpui 用到了 1.95 才稳定的库特性，比库里共用的那个高。
+# 依赖声明的 rust-version 里看不出来：它们声明的最高是 1.92，1.92 到 1.94 都编不过。
+rust-version = "1.95"
 
 [dependencies]
-pdfxml = { path = "..", version = "0.2.1" }
+pdfxml.workspace = true
 # GPUI Kit pins the matching GPUI snapshot (`gpui-pre`) and bundles the
 # component library plus default icon assets. Do not depend on the Zed git
 # repository directly: its HEAD moves and breaks the build.

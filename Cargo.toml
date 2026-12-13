@@ -1,15 +1,24 @@
-[package]
-name = "pdfxml"
+# 三个 crate 共用的设置。改版本号只改这里一处。
+[workspace.package]
 version = "0.2.1"
 edition = "2021"
-description = "将 XFDF/XML 注释导出为 PDF 文件或作为 Rust SDK 调用"
 license = "MIT"
-readme = "README.md"
 repository = "https://github.com/hearsay316/pdfXml.git"
-homepage = "https://github.com/hearsay316/pdfXml.git"
+# 库和命令行用这个版本。依赖里要求最高的是 lopdf 带进来的 aes，要 1.89。
+rust-version = "1.89"
+
+[package]
+name = "pdfxml"
+version.workspace = true
+edition.workspace = true
+description = "将 XFDF/XML 注释导出为 PDF 文件或作为 Rust SDK 调用"
+license.workspace = true
+readme = "README.md"
+repository.workspace = true
 documentation = "https://docs.rs/pdfxml"
 keywords = ["pdf", "xfdf", "annotation"]
 categories = ["parser-implementations"]
+rust-version.workspace = true
 # include 的匹配优先于 .gitignore：没被 git 跟踪的文件只要匹配上，也会进包。
 # 所以这里不用通配符，把要带的样例一个个写出来。
 # 开头的斜杠表示只匹配根目录下的文件。不写的话，子目录里同名的文件也会进包，
@@ -32,13 +41,16 @@ include = [
 [workspace]
 members = [".", "cli", "gui"]
 
+# 图形界面和命令行都依赖根目录的库。发新版时，这里的版本要求要跟着上面的 version 一起改；
+# cargo package 要求依赖写明版本，不写的话打包会失败。
+[workspace.dependencies]
+pdfxml = { path = ".", version = "0.2.1" }
+
 [dependencies]
 # XML 解析
 quick-xml = "0.42"
 # PDF 生成和操作
 lopdf = "0.35"
-# 日期时间处理
-chrono = { version = "0.4", features = ["serde"] }
 # 错误处理
 thiserror = "2.0"
 # 日志
@@ -53,10 +65,9 @@ base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 once_cell = "1.21.4"
 
+# 测试额外需要的依赖。base64 和 image 已经在正式依赖里，这里不用再写一遍。
 [dev-dependencies]
 tempfile = "3"
-base64 = "0.23"
-image = { version = "0.25", default-features = false, features = ["png"] }
 
 [profile.release]
 opt-level = 3

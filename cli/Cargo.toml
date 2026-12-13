@@ -1,12 +1,12 @@
 [package]
 name = "pdfxml-cli"
-version = "0.2.1"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Command-line tool for converting XFDF/PDF annotations"
-license = "MIT"
+license.workspace = true
 readme = "README.md"
-repository = "https://github.com/hearsay316/pdfXml.git"
-homepage = "https://github.com/hearsay316/pdfXml.git"
+repository.workspace = true
+rust-version.workspace = true
 documentation = "https://docs.rs/pdfxml-cli"
 keywords = ["pdf", "xfdf", "cli"]
 categories = ["command-line-utilities"]
@@ -18,7 +18,7 @@ include = [
 ]
 
 [dependencies]
-pdfxml = { path = "..", version = "0.2.1" }
+pdfxml.workspace = true
 anyhow = "1.0"
 clap = { version = "4.5", features = ["derive"] }
 log = "0.4"
