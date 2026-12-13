@@ -1,4 +1,4 @@
-//! 右边的“批注概览”：总数、页数、每种类型有几条，和每一条注释的摘要。
+//! 右边的“注释概览”：总数、页数、每种类型有几条，和每一条注释的摘要。
 
 use crate::service::AnnotationOverview;
 use gpui_kit::component::label::Label;
@@ -43,13 +43,13 @@ pub(super) fn card(overview: &AnnotationOverview, theme: &Theme) -> impl IntoEle
                         .text_color(theme.muted_foreground),
                 )
                 .child(
-                    Label::new("暂无批注数据")
+                    Label::new("暂无注释数据")
                         .text_sm()
                         .font_medium()
                         .text_color(theme.foreground),
                 )
                 .child(
-                    Label::new("选择文件后点击「预览批注」")
+                    Label::new("选择文件后点击「预览注释」")
                         .text_xs()
                         .text_color(theme.muted_foreground),
                 ),
@@ -135,7 +135,7 @@ pub(super) fn card(overview: &AnnotationOverview, theme: &Theme) -> impl IntoEle
                         .v_flex()
                         .gap_1()
                         .child(
-                            Label::new("批注概览")
+                            Label::new("注释概览")
                                 .text_base()
                                 .font_semibold()
                                 .text_color(theme.foreground),
@@ -155,7 +155,7 @@ pub(super) fn card(overview: &AnnotationOverview, theme: &Theme) -> impl IntoEle
                 .child(stat(
                     theme,
                     overview.total_annotations.to_string(),
-                    "批注总数",
+                    "注释总数",
                 ))
                 .child(stat(theme, overview.total_pages.to_string(), "页数")),
         )

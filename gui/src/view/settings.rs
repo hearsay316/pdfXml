@@ -156,7 +156,7 @@ pub(super) fn card(
                     Button::new("load")
                         .outline()
                         .icon(IconName::Eye)
-                        .label("预览批注")
+                        .label("预览注释")
                         .on_click(cx.listener(|this, _, _, cx| this.load_annotations(cx))),
                 )
                 .child(

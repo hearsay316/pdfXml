@@ -137,7 +137,7 @@ impl PdfXmlGuiApp {
             Ok(overview) => {
                 let total = overview.total_annotations;
                 self.overview = overview;
-                self.set_success(format!("已加载 {} 条批注", total), cx);
+                self.set_success(format!("已加载 {} 条注释", total), cx);
             }
             // `{:#}` 把整条错误链都打出来，不只是最外面那一句。
             Err(e) => self.set_error(format!("加载失败：{e:#}"), cx),

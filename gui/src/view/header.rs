@@ -42,13 +42,13 @@ pub(super) fn header(cx: &mut Context<PdfXmlGuiApp>) -> impl IntoElement {
                         .v_flex()
                         .gap_1()
                         .child(
-                            Label::new("PDF 批注转换")
+                            Label::new("PDF 注释转换")
                                 .text_base()
                                 .font_semibold()
                                 .text_color(theme.foreground),
                         )
                         .child(
-                            Label::new("XFDF 与 PDF 批注双向转换")
+                            Label::new("XFDF 与 PDF 注释双向转换")
                                 .text_xs()
                                 .text_color(theme.muted_foreground),
                         ),

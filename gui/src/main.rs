@@ -46,7 +46,7 @@ fn main() {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("PDF 批注转换工具".into()),
+                    title: Some("PDF 注释转换工具".into()),
                     appears_transparent: false,
                     traffic_light_position: None,
                 }),
