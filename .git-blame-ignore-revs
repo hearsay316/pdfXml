@@ -1,0 +1,5 @@
+# 查 git blame 时跳过这些提交。启用一次：git config blame.ignoreRevsFile .git-blame-ignore-revs
+# 之后：git blame --ignore-revs-file .git-blame-ignore-revs <文件>
+
+# style: 一次性格式化整个仓库
+b4b1c3bfc0ec4da845cec11b17349875ae50a440
