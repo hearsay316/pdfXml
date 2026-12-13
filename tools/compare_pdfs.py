@@ -18,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 
-from output_baseline import MERGE_CASES, ROOT, cases
+from output_baseline import ROOT, absolute, cases
 
 # 十六进制串（外观流里的文字）原样保留；其余的数字按 6 位有效数字改写
 NUMBER = re.compile(r"<[0-9A-Fa-f\s]*>|(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])")
@@ -88,6 +88,9 @@ def main():
     parser.add_argument("--work-dir", help="放临时文件的目录，默认是系统临时目录")
     parser.add_argument("--verbose", action="store_true", help="打印每条不同的内容")
     arguments = parser.parse_args()
+    arguments.before = absolute(arguments.before)
+    arguments.after = absolute(arguments.after)
+    arguments.pdfpeek = absolute(arguments.pdfpeek)
 
     work = arguments.work_dir or tempfile.mkdtemp(prefix="pdfxml-compare-")
     lines, total_annotations, total_different, problems = [], 0, 0, 0

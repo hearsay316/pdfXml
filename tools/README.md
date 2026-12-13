@@ -86,7 +86,7 @@ python tools/compare_pdfs.py <旧的 pdfxml> <新的 pdfxml> <pdfpeek>
 
 ## 检查弯引号
 
-有的编辑器和工具会把直引号 `"` 悄悄换成弯引号 `“`。这在注释里没问题，在代码和文档里的代码部分就是错的。
+有的编辑器和工具会把直引号（`"`）悄悄换成弯引号，也就是中文的引号。这在注释里没问题，在代码和文档里的代码部分就是错的。
 
 ```bash
 python tools/check_quotes.py

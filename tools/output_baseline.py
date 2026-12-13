@@ -177,6 +177,15 @@ def make_work_directory(suggested):
     return tempfile.mkdtemp(prefix="pdfxml-baseline-"), True
 
 
+def absolute(executable):
+    """把可执行文件的路径变成绝对路径。
+
+    运行它之前脚本会切到另一个目录。在 Linux 和 macOS 上，带路径的可执行文件是按切换后的目录找的，
+    写成相对路径就会找不到。
+    """
+    return os.path.abspath(executable)
+
+
 def write(path, lines):
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
@@ -202,6 +211,8 @@ def main():
     check_parser.add_argument("--work-dir", help="放输出文件的目录，默认是系统临时目录")
 
     arguments = parser.parse_args()
+    if arguments.command != "compare":
+        arguments.executable = absolute(arguments.executable)
     if arguments.command == "compare":
         lines, problem = compare(arguments.before, arguments.after)
     elif arguments.command == "collect":

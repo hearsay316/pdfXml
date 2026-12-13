@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 
+from output_baseline import absolute
+
 HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n  <annots>\n'
 TAIL = "  </annots>\n</xfdf>\n"
 DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -182,6 +184,8 @@ def main():
     parser.add_argument("--work-dir", help="放临时文件的目录，默认是系统临时目录")
     parser.add_argument("--verbose", action="store_true", help="每个探针都打印一行")
     arguments = parser.parse_args()
+    arguments.before = absolute(arguments.before)
+    arguments.after = absolute(arguments.after)
 
     work = arguments.work_dir or tempfile.mkdtemp(prefix="pdfxml-probes-")
     lines, same = [], 0
