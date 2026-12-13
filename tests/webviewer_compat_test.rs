@@ -653,6 +653,39 @@ fn freetext_text_color_comes_from_textcolor_then_style_then_da() {
     assert_eq!(colors, [Some("#216EDC"), Some("#216EDC"), Some("#E44234")]);
 }
 
+#[test]
+fn freetext_text_color_does_not_fall_back_to_the_annotation_colour() {
+    // On a FreeText, /C is the fill (background) colour, never the text colour, and WebViewer has
+    // no such fallback: with neither /TextColor, a `color:` in /DS nor an `rg` in /DA, the text is
+    // simply black.
+    let file = pdf_with(
+        vec![annotation(
+            "FreeText",
+            vec![
+                (b"NM", PdfString(b"plain".to_vec(), StringFormat::Literal)),
+                (b"C", colors([1.0, 0.0, 0.0])),
+                (b"Contents", PdfString("plain text".as_bytes().to_vec(), StringFormat::Literal)),
+                (b"DA", PdfString(b"/Helvetica 12 Tf".to_vec(), StringFormat::Literal)),
+            ],
+        )],
+        false,
+    );
+    let document = load_annotations_from_pdf(file.path()).unwrap();
+    match &document.annotations[0] {
+        Annotation::FreeText(text) => {
+            assert_eq!(text.text_color, None);
+            assert_eq!(text.base.color.as_deref(), Some("#FF0000"), "/C is still read as the fill colour");
+        }
+        _ => panic!("freetext"),
+    }
+    // No TextColor attribute in the XFDF we export…
+    assert!(!document.to_xfdf_string().unwrap().contains("TextColor="));
+    // …and the text is drawn in black when the annotation is written back into a PDF.
+    let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
+    let content = appearance_content(&pdf, exported_annotation(&pdf, "plain"));
+    assert!(content.contains("0 0 0 rg\nBT"), "{content}");
+}
+
 // ---------- FreeText written to PDF ----------
 
 /// The annotation dictionary we exported for the annotation whose `/NM` is `name`.

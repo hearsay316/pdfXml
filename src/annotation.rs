@@ -565,6 +565,9 @@ pub struct FreeTextAnnotation {
     pub default_appearance: Option<String>,
 
     /// 文字颜色，`#RRGGBB`（XFDF `TextColor`）。它优先于默认样式里的 `color:`。
+    ///
+    /// 从 PDF 读入时依次取 `/TextColor`、`/DS` 里的 `color:`、`/DA` 的 `rg`，都没有就是空，
+    /// 导出时按黑色。注释主色（`base.color`，PDF 的 `/C`）不会被当成文字色：在自由文本上它是背景色。
     #[serde(rename = "TextColor", skip_serializing_if = "Option::is_none")]
     pub text_color: Option<String>,
 

@@ -1900,11 +1900,12 @@ impl PdfAnnotationExporter {
             "FreeText" => {
                 let default_style = Self::dict_string(document, dict, b"DS")?;
                 let default_appearance = Self::dict_string(document, dict, b"DA")?;
-                // 文字颜色：WebViewer 写的 /TextColor → 默认样式串里的 color → 默认外观串 → 注释主色。
+                // 文字颜色：WebViewer 写的 /TextColor → 默认样式串里的 color → 默认外观串，和 WebViewer 读 PDF 的顺序一致。
+                // 不取注释主色 /C：在 FreeText 上它是填充色（背景），不是文字色。三级都取不到时为空，
+                // 写 PDF 按黑色、写 XFDF 不带 TextColor。写入那一侧见 `build_freetext_render_spec`。
                 let text_color = Self::dict_color(document, dict, b"TextColor")?
                     .or_else(|| parse_color_from_style(default_style.as_deref()))
-                    .or_else(|| default_appearance.as_deref().and_then(parse_text_color_from_da_hex))
-                    .or_else(|| base.color.clone());
+                    .or_else(|| default_appearance.as_deref().and_then(parse_text_color_from_da_hex));
                 let mut base = base;
                 base.extra.insert("_width-explicit".into(), "1".into());
                 Some(Annotation::FreeText(FreeTextAnnotation {
