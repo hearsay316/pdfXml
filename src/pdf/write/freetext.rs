@@ -41,10 +41,7 @@ impl PdfAnnotationExporter {
     }
 
     /// 写进 PDF `/DA` 的字符串：输入的默认外观串原样保留（包括颜色算子），只有中日韩文字才换字体。
-    fn freetext_base_da(
-        annotation: &FreeTextAnnotation,
-        is_cjk: bool,
-    ) -> String {
+    fn freetext_base_da(annotation: &FreeTextAnnotation, is_cjk: bool) -> String {
         let default_appearance = annotation
             .default_appearance
             .as_deref()
@@ -128,9 +125,7 @@ impl PdfAnnotationExporter {
 
     /// FreeText 的背景色，也就是 XFDF 的 `color`（PDF 的 `/C`）。
     /// WebViewer 导入 XFDF 时把它铺满文本框，再在上面画边框和文字。
-    fn freetext_background(
-        annotation: &FreeTextAnnotation,
-    ) -> Option<(f32, f32, f32)> {
+    fn freetext_background(annotation: &FreeTextAnnotation) -> Option<(f32, f32, f32)> {
         annotation
             .base
             .color
@@ -223,9 +218,7 @@ impl PdfAnnotationExporter {
     /// 有的阅读器（比如 WPS）从 `/RC` 里读 FreeText 的编辑内容，片段没写字号就会把这一段弄丢，
     /// 编辑器里显示字号 0.0、什么都画不出来。所以字号一定要写出来：
     /// 先看 `defaultstyle`，再看默认外观串，都没有时是 12。
-    fn build_freetext_rich_text_style(
-        annotation: &FreeTextAnnotation,
-    ) -> String {
+    fn build_freetext_rich_text_style(annotation: &FreeTextAnnotation) -> String {
         let mut style = String::new();
 
         if let Some(ds) = annotation.default_style.as_deref() {
@@ -294,9 +287,7 @@ impl PdfAnnotationExporter {
     ///
     /// XFDF 里带了富文本（`contents-richtext`）就原样使用；否则用纯文本正文生成，每行一个 `<p>`。
     /// 没有正文也没有富文本时返回 `None`。
-    fn build_freetext_rich_text(
-        annotation: &FreeTextAnnotation,
-    ) -> Option<String> {
+    fn build_freetext_rich_text(annotation: &FreeTextAnnotation) -> Option<String> {
         if let Some(rich) = annotation.base.extra.get("contents-richtext") {
             return Some(rich.clone());
         }
@@ -446,18 +437,7 @@ impl PdfAnnotationExporter {
                 Self::build_background_ap_stream(annotation.base.rect.as_ref(), background)
             })
         };
-        let Some(ap_stream) = ap_stream else {
-            return Ok(dict);
-        };
-        let ap_stream_id = document.add_object(ap_stream);
-        dict.set(
-            "AP",
-            lopdf::Object::Dictionary({
-                let mut ap_dict = lopdf::Dictionary::new();
-                ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                ap_dict
-            }),
-        );
+        Self::set_appearance(document, &mut dict, ap_stream);
 
         Ok(dict)
     }

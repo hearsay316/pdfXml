@@ -13,14 +13,28 @@ mod freetext;
 mod geometry;
 mod link;
 
+// 四种标记（高亮、下划线、删除线、波浪线）盖住的位置，`coords` 属性的原文。别的类型没有，返回 None。
+fn markup_coords(annotation: &Annotation) -> Option<&str> {
+    match annotation {
+        Annotation::Highlight(markup) => markup.coords.as_deref(),
+        Annotation::Underline(markup) => markup.coords.as_deref(),
+        Annotation::StrikeOut(markup) => markup.coords.as_deref(),
+        Annotation::Squiggly(markup) => markup.coords.as_deref(),
+        _ => None,
+    }
+}
+
+// 实线、给定线宽的 `/BS`。写完之后 `apply_border_fields` 会按注释自己的边框样式重写一遍。
+fn solid_border(width: f32) -> lopdf::Dictionary {
+    lopdf::Dictionary::from_iter(vec![
+        ("W", number(width)),
+        ("S", lopdf::Object::Name(b"S".to_vec())),
+    ])
+}
+
 impl PdfAnnotationExporter {
-    // 这里专门负责“公共字段”。
-    // 也就是说，只要大多数注释都会有的字段，
-    // 比如位置、名字、内容、颜色、日期，就统一在这里写进 PDF。
-    fn set_common_annotation_fields(
-        dict: &mut lopdf::Dictionary,
-        base: &AnnotationBase,
-    ) {
+    // 公共字段：位置、名字、内容、颜色、日期这些大多数注释都有的字段，统一在这里写进 PDF。
+    fn set_common_annotation_fields(dict: &mut lopdf::Dictionary, base: &AnnotationBase) {
         if let Some(r) = base.rect.as_ref() {
             dict.set(
                 "Rect",
@@ -142,14 +156,13 @@ impl PdfAnnotationExporter {
         dict
     }
 
+    // 把一条注释写成 PDF 的注释字典。公共字段由 `build_base_annotation_dict` 写，
+    // 这里补上各种类型自己的字段和外观，最后统一写边框。
     pub(in crate::pdf) fn build_annotation(
         &self,
         document: &mut lopdf::Document,
         annotation: &Annotation,
     ) -> Result<lopdf::Dictionary> {
-        // 这里是“把一种注释翻译成 PDF 字典”的总入口。
-        // 前面解析器已经告诉我们：这是一条 text / square / line / polygon ...
-        // 现在要决定：PDF 里该写哪些字段，是否要补 AP，要不要带边框、坐标、文字等。
         let base = annotation.base();
         if !base.opacity.is_finite()
             || !(0.0..=1.0).contains(&base.opacity)
@@ -165,122 +178,59 @@ impl PdfAnnotationExporter {
         }
         let mut dict = Self::build_base_annotation_dict(annotation);
 
+        // 高亮、下划线、删除线、波浪线只多一样东西：标记盖住的几个四边形。
+        if let Some(coords) = markup_coords(annotation) {
+            if let Some(quad_points) = Self::parse_quadpoints(coords) {
+                dict.set("QuadPoints", quad_points);
+            }
+        }
+
         Self::validate_advanced_fields(annotation)?;
         match annotation {
-            Annotation::Text(t) => {
-                if t.open {
+            Annotation::Text(text) => {
+                if text.open {
                     dict.set("Open", lopdf::Object::Boolean(true));
                 }
                 dict.set(
                     "Name",
-                    lopdf::Object::Name(t.icon_type.clone().into_bytes()),
+                    lopdf::Object::Name(text.icon_type.clone().into_bytes()),
                 );
             }
-            Annotation::Highlight(h) => {
-                if let Some(ref coords) = h.coords {
-                    if let Some(qp) = Self::parse_quadpoints(coords) {
-                        dict.set("QuadPoints", qp);
-                    }
-                }
+            // 四种标记的字段在 match 之前已经写完了。
+            Annotation::Highlight(_)
+            | Annotation::Underline(_)
+            | Annotation::StrikeOut(_)
+            | Annotation::Squiggly(_) => {}
+            Annotation::FreeText(text) => {
+                dict = self.build_freetext_annotation(document, text)?;
             }
-            Annotation::Underline(u) => {
-                if let Some(ref coords) = u.coords {
-                    if let Some(qp) = Self::parse_quadpoints(coords) {
-                        dict.set("QuadPoints", qp);
-                    }
-                }
-            }
-            Annotation::StrikeOut(s) => {
-                if let Some(ref coords) = s.coords {
-                    if let Some(qp) = Self::parse_quadpoints(coords) {
-                        dict.set("QuadPoints", qp);
-                    }
-                }
-            }
-            Annotation::Squiggly(sq) => {
-                if let Some(ref coords) = sq.coords {
-                    if let Some(qp) = Self::parse_quadpoints(coords) {
-                        dict.set("QuadPoints", qp);
-                    }
-                }
-            }
-            Annotation::FreeText(f) => {
-                dict = self.build_freetext_annotation(document, f)?;
-            }
-            Annotation::Square(sq) => {
-                // square 不只是写“这是个矩形注释”，
-                // 还会尽量补显式 AP，让阅读器直接看到我们画好的外观。
-                let line_width = sq.width;
-                dict.set(
-                    "BS",
-                    lopdf::Dictionary::from_iter(vec![
-                        ("W", number(line_width)),
-                        ("S", lopdf::Object::Name(b"S".to_vec())),
-                    ]),
-                );
+            Annotation::Square(shape) => {
+                dict.set("BS", solid_border(shape.width));
                 dict.set(
                     "Border",
                     lopdf::Object::Array(vec![
                         lopdf::Object::Integer(0),
                         lopdf::Object::Integer(0),
-                        number(line_width),
+                        number(shape.width),
                     ]),
                 );
                 dict.set(
                     "RD",
                     lopdf::Object::Array(vec![number(0.0), number(0.0), number(0.0), number(0.0)]),
                 );
-                Self::set_interior_color(&mut dict, sq.interior_color.as_deref());
-                if let Some(ap_stream) = Self::build_square_ap_stream(sq) {
-                    let ap_stream_id = document.add_object(ap_stream);
-                    dict.set(
-                        "AP",
-                        lopdf::Object::Dictionary({
-                            let mut ap_dict = lopdf::Dictionary::new();
-                            ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                            ap_dict
-                        }),
-                    );
-                }
+                Self::set_interior_color(&mut dict, shape.interior_color.as_deref());
+                Self::set_appearance(document, &mut dict, Self::build_square_ap_stream(shape));
             }
-            Annotation::Circle(c) => {
-                // circle 的思路和 square 类似：
-                // 除了基础字典字段，还会补边框、填充色和显式 AP。
-                let line_width = c.width;
-                dict.set(
-                    "BS",
-                    lopdf::Dictionary::from_iter(vec![
-                        ("W", number(line_width)),
-                        ("S", lopdf::Object::Name(b"S".to_vec())),
-                    ]),
-                );
-                if let Some(ic) = &c.interior_color {
-                    if let Some(clr) = Color::from_hex(ic) {
-                        dict.set(
-                            "IC",
-                            lopdf::Object::Array(vec![number(clr.r), number(clr.g), number(clr.b)]),
-                        );
-                    }
-                }
-                if let Some(ap_stream) = Self::build_circle_ap_stream(c) {
-                    let ap_stream_id = document.add_object(ap_stream);
-                    dict.set(
-                        "AP",
-                        lopdf::Object::Dictionary({
-                            let mut ap_dict = lopdf::Dictionary::new();
-                            ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                            ap_dict
-                        }),
-                    );
-                }
+            Annotation::Circle(shape) => {
+                dict.set("BS", solid_border(shape.width));
+                Self::set_interior_color(&mut dict, shape.interior_color.as_deref());
+                Self::set_appearance(document, &mut dict, Self::build_circle_ap_stream(shape));
             }
-            Annotation::Line(l) => {
-                // line 需要的关键数据是起点、终点，以及两端样式。
-                // 如果补了显式 AP，线段和箭头在不同阅读器里会更稳定。
-                let line_width = l.width;
-                if let (Some(start_str), Some(end_str)) = (&l.start, &l.end) {
+            Annotation::Line(line) => {
+                // 起点和终点。
+                if let (Some(start), Some(end)) = (&line.start, &line.end) {
                     if let (Some(start), Some(end)) =
-                        (Self::parse_point(start_str), Self::parse_point(end_str))
+                        (Self::parse_point(start), Self::parse_point(end))
                     {
                         dict.set(
                             "L",
@@ -293,116 +243,74 @@ impl PdfAnnotationExporter {
                         );
                     }
                 }
-                dict.set(
-                    "BS",
-                    lopdf::Dictionary::from_iter(vec![
-                        ("W", number(line_width)),
-                        ("S", lopdf::Object::Name(b"S".to_vec())),
-                    ]),
-                );
-                if !l.head_style.is_empty() || !l.tail_style.is_empty() {
+                dict.set("BS", solid_border(line.width));
+                // 两端的样式。只写了一端时，另一端写 `None`。
+                if !line.head_style.is_empty() || !line.tail_style.is_empty() {
+                    let ending = |style: &str| {
+                        let name = if style.is_empty() { "None" } else { style };
+                        lopdf::Object::Name(name.as_bytes().to_vec())
+                    };
                     dict.set(
                         "LE",
                         lopdf::Object::Array(vec![
-                            lopdf::Object::Name(if l.head_style.is_empty() {
-                                b"None".to_vec()
-                            } else {
-                                l.head_style.as_bytes().to_vec()
-                            }),
-                            lopdf::Object::Name(if l.tail_style.is_empty() {
-                                b"None".to_vec()
-                            } else {
-                                l.tail_style.as_bytes().to_vec()
-                            }),
+                            ending(&line.head_style),
+                            ending(&line.tail_style),
                         ]),
                     );
                 }
                 // 直线的填充色用于填充实心的线端（闭合箭头、圆点、方块）。
-                Self::set_interior_color(&mut dict, l.interior_color.as_deref());
-                if let Some(ap_stream) = Self::build_line_ap_stream(l) {
-                    let ap_stream_id = document.add_object(ap_stream);
-                    dict.set(
-                        "AP",
-                        lopdf::Object::Dictionary({
-                            let mut ap_dict = lopdf::Dictionary::new();
-                            ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                            ap_dict
-                        }),
-                    );
-                }
+                Self::set_interior_color(&mut dict, line.interior_color.as_deref());
+                Self::set_appearance(document, &mut dict, Self::build_line_ap_stream(line));
             }
-            Annotation::Polygon(p) => {
-                // polygon / polyline 的核心数据是顶点列表。
-                // closed=true 时按封闭图形处理，否则按折线处理。
-                if let Some(ref vertices_str) = p.vertices {
-                    if let Some(verts) = Self::parse_vertices(vertices_str) {
-                        dict.set("Vertices", verts);
-                    }
+            Annotation::Polygon(polygon) => {
+                // 顶点列表。`is_closed` 为真时是封闭的多边形，否则是折线。
+                if let Some(vertices) = polygon.vertices.as_deref().and_then(Self::parse_vertices) {
+                    dict.set("Vertices", vertices);
                 }
-                if !p.is_closed
-                    && (p.head_style != LineEndingStyle::None
-                        || p.tail_style != LineEndingStyle::None)
+                // 端点样式只对折线有意义。
+                if !polygon.is_closed
+                    && (polygon.head_style != LineEndingStyle::None
+                        || polygon.tail_style != LineEndingStyle::None)
                 {
                     dict.set(
                         "LE",
                         lopdf::Object::Array(vec![
-                            lopdf::Object::Name(p.head_style.name().as_bytes().to_vec()),
-                            lopdf::Object::Name(p.tail_style.name().as_bytes().to_vec()),
+                            lopdf::Object::Name(polygon.head_style.name().as_bytes().to_vec()),
+                            lopdf::Object::Name(polygon.tail_style.name().as_bytes().to_vec()),
                         ]),
                     );
                 }
-                if p.is_closed {
-                    Self::set_interior_color(&mut dict, p.interior_color.as_deref());
+                // 封闭的多边形才有填充色。
+                if polygon.is_closed {
+                    Self::set_interior_color(&mut dict, polygon.interior_color.as_deref());
                 }
-                if let Some(ap_stream) = Self::build_polygon_ap_stream(p) {
-                    let ap_stream_id = document.add_object(ap_stream);
-                    dict.set(
-                        "AP",
-                        lopdf::Object::Dictionary({
-                            let mut ap_dict = lopdf::Dictionary::new();
-                            ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                            ap_dict
-                        }),
-                    );
-                }
+                Self::set_appearance(document, &mut dict, Self::build_polygon_ap_stream(polygon));
             }
             Annotation::Ink(ink) => {
+                // 每一笔是一组点，笔画解析不出来时不写。
                 if !ink.ink_list.is_empty() {
-                    let inklist_arrays: Vec<lopdf::Object> = ink
+                    let strokes: Vec<lopdf::Object> = ink
                         .ink_list
                         .iter()
                         .filter_map(|gesture| Self::parse_ink_gesture(gesture))
                         .map(lopdf::Object::Array)
                         .collect();
-                    if !inklist_arrays.is_empty() {
-                        dict.set("InkList", lopdf::Object::Array(inklist_arrays));
+                    if !strokes.is_empty() {
+                        dict.set("InkList", lopdf::Object::Array(strokes));
                     }
                 }
-                dict.set(
-                    "BS",
-                    lopdf::Dictionary::from_iter(vec![
-                        ("W", number(ink.width)),
-                        ("S", lopdf::Object::Name(b"S".to_vec())),
-                    ]),
-                );
+                dict.set("BS", solid_border(ink.width));
             }
-            Annotation::Stamp(s) => {
-                if s.icon.is_empty() {
-                    dict.set("Name", lopdf::Object::Name(b"Approved".to_vec()));
+            Annotation::Stamp(stamp) => {
+                // 没写图章的名字时写 `Approved`。
+                let icon = if stamp.icon.is_empty() {
+                    "Approved"
                 } else {
-                    dict.set("Name", lopdf::Object::Name(s.icon.clone().into_bytes()));
-                }
-                if let Some(ap_stream) = self.build_stamp_ap_stream(document, s)? {
-                    let ap_stream_id = document.add_object(ap_stream);
-                    dict.set(
-                        "AP",
-                        lopdf::Object::Dictionary({
-                            let mut ap_dict = lopdf::Dictionary::new();
-                            ap_dict.set("N", lopdf::Object::Reference(ap_stream_id));
-                            ap_dict
-                        }),
-                    );
-                }
+                    &stamp.icon
+                };
+                dict.set("Name", lopdf::Object::Name(icon.as_bytes().to_vec()));
+                let appearance = self.build_stamp_ap_stream(document, stamp)?;
+                Self::set_appearance(document, &mut dict, appearance);
             }
             Annotation::Link(link) => Self::build_link_fields(&mut dict, link)?,
             Annotation::Caret(caret) => {
@@ -422,20 +330,16 @@ impl PdfAnnotationExporter {
                     }
                     dict.set("RD", lopdf::Object::Array(fringe.to_pdf_array()));
                 }
-                if let Some(stream) = Self::build_caret_appearance(caret) {
-                    let id = document.add_object(stream);
-                    let mut appearance = lopdf::Dictionary::new();
-                    appearance.set("N", lopdf::Object::Reference(id));
-                    dict.set("AP", appearance);
-                }
+                Self::set_appearance(document, &mut dict, Self::build_caret_appearance(caret));
             }
-            Annotation::Popup(p) => {
-                if p.open {
+            Annotation::Popup(popup) => {
+                if popup.open {
                     dict.set("Open", lopdf::Object::Boolean(true));
                 }
             }
         }
 
+        // 四种图形的外观流在这里套上透明度和虚线（见 `apply_shape_appearance_properties`）。
         if let Some(width) = Self::border_width(annotation) {
             Self::apply_border_fields(&mut dict, annotation.base(), width);
         }
@@ -451,7 +355,22 @@ impl PdfAnnotationExporter {
         Ok(dict)
     }
 
-    /// 把十六进制填充色写成 PDF 的 `/IC`；颜色无效或没给时不写。
+    // 把外观流放进文档，在注释字典的 `/AP` 的 `/N` 里引用它。`appearance` 是 `None` 时什么都不写。
+    pub(in crate::pdf) fn set_appearance(
+        document: &mut lopdf::Document,
+        dict: &mut lopdf::Dictionary,
+        appearance: Option<lopdf::Object>,
+    ) {
+        let Some(stream) = appearance else {
+            return;
+        };
+        let id = document.add_object(stream);
+        let mut normal = lopdf::Dictionary::new();
+        normal.set("N", lopdf::Object::Reference(id));
+        dict.set("AP", normal);
+    }
+
+    // 把十六进制填充色写成 PDF 的 `/IC`；颜色无效或没给时不写。
     fn set_interior_color(dict: &mut lopdf::Dictionary, color: Option<&str>) {
         if let Some(color) = color.and_then(Color::from_hex) {
             dict.set(
