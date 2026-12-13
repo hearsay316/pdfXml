@@ -45,8 +45,8 @@ cargo build --release -p pdfxml-cli
 如果你是直接在仓库里运行 CLI：
 
 ```bash
-cargo run -p pdfxml-cli -- --from-pdf -i examples/out.pdf -o exported.xfdf
-cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/WTchbOFP.pdf -o examples/out2.pdf -v
+cargo run -p pdfxml-cli -- --from-pdf -i examples/samples/cnki-paper-annotated.pdf -o exported.xfdf
+cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/samples/cnki-paper.pdf -o merged.pdf -v
 ```
 
 ---

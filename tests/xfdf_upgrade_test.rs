@@ -532,7 +532,7 @@ fn repository_samples_remain_parseable_and_round_trip() {
     for xml in [
         include_str!("../examples/minimal.xfdf"),
         include_str!("../examples/sample.xfdf"),
-        include_str!("../examples/index.xml"),
+        include_str!("../examples/samples/word-report-annotations.xml"),
     ] {
         let original = XfdfDocument::parse_with_report(xml).unwrap().document;
         assert!(!original.annotations.is_empty());

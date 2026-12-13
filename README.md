@@ -55,7 +55,7 @@ SDK 新增 `load_xfdf_with_options`、`XfdfDocument::parse_with_report` 和 `pdf
 严格模式校验当前支持的 XFDF 结构，不代表全部数据都能映射到 PDF。
 本批有公开结构体/枚举变更，接入迁移见 `SDK_GUIDE.md` 第 9 节；发布状态与验证记录见 `XFDF_UPGRADE_PROGRESS.md`。
 
-PDF 输入兼容修复：直接接收 `xref 0 175` 这类交叉引用表头共行的文件，库在内存中适配分隔符，不要求预处理或修改原 PDF。读取与合并使用同一入口；已用 `examples/cc.xml` 和原始 `examples/mwnodbDo.pdf` 验证，具体边界见 `ANNOTATION_SUPPORT.md`。
+PDF 输入兼容修复：直接接收 `xref 0 175` 这类交叉引用表头共行的文件，库在内存中适配分隔符，不要求预处理或修改原 PDF。读取与合并使用同一入口；已用 `examples/samples/cnki-paper-annotations.xml` 和原始 `examples/samples/cnki-paper.pdf` 验证，具体边界见 `ANNOTATION_SUPPORT.md`。
 
 **从 0.1.1 升级：** 页内链接目的地的 `Page` 默认从 1 起算（0.1.x 从 0 起算），和 Apryse WebViewer 一致。要读按 0.1.x 行为写出的文件，把 `XfdfParseOptions::link_page_numbering` 设成 `LinkPageNumbering::ZeroBased`（CLI 用 `--link-pages zero`）。注释自己的 `page` 属性不变，仍从 0 起算。另有几个公开结构体新增了字段，用字面量构造的代码要补齐，迁移步骤见 `SDK_GUIDE.md` 第 9 节。
 
@@ -171,7 +171,7 @@ Callout/solid/dashed appearances are generated explicitly; measurement/cloud int
 Use `load_xfdf_with_options` or `XfdfDocument::parse_with_report` to inspect diagnostics and `pdf_conversion_warnings()` before PDF export.
 Strict parsing is not a lossless-PDF guarantee. Public struct/enum changes require migration; see `SDK_GUIDE.md` section 9 and `XFDF_UPGRADE_PROGRESS.md`.
 
-PDF loading and merging now accept an inline classic xref header such as `xref 0 175` through a shared in-memory compatibility path. No source-file preprocessing is required. This has been verified with the original `examples/mwnodbDo.pdf`; see `ANNOTATION_SUPPORT.md` for the limits.
+PDF loading and merging now accept an inline classic xref header such as `xref 0 175` through a shared in-memory compatibility path. No source-file preprocessing is required. This has been verified with the original `examples/samples/cnki-paper.pdf`; see `ANNOTATION_SUPPORT.md` for the limits.
 
 **Upgrading from 0.1.1:** internal link destinations now read `Page` as one-based by default (0.1.x read it as zero-based), matching Apryse WebViewer. To read files written for the 0.1.x behaviour set `XfdfParseOptions::link_page_numbering` to `LinkPageNumbering::ZeroBased` (`--link-pages zero` in the CLI). The `page` attribute of annotations is unchanged and still zero-based. A few public structs gained fields, so struct literals need updating; see `SDK_GUIDE.md` section 9.
 

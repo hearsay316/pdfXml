@@ -13,9 +13,9 @@
 
 用法（在仓库根目录运行，先用 cargo build -p pdfxml-cli 编出命令行工具）：
 
-  python tools/output-baseline.py collect <pdfxml 可执行文件> -o <清单文件>
-  python tools/output-baseline.py compare <改动前的清单> <改动后的清单>
-  python tools/output-baseline.py check <pdfxml 可执行文件>
+  python tools/output_baseline.py collect <pdfxml 可执行文件> -o <清单文件>
+  python tools/output_baseline.py compare <改动前的清单> <改动后的清单>
+  python tools/output_baseline.py check <pdfxml 可执行文件>
       收集一份临时清单，和 tools/baseline/outputs.txt 比较，有不同就返回 1
 
 注意：带中文的输出取决于系统里装了哪个中文字体。不同系统上收集的清单不能互相比较。
@@ -35,10 +35,14 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COMMITTED_BASELINE = os.path.join(ROOT, "tools", "baseline", "outputs.txt")
 INPUT_SUFFIXES = {".xfdf", ".xml"}
-# 合并进已有 PDF 的方向各取一个代表：前一项是 XFDF，后一项是要合并进去的 PDF
+# 合并进已有 PDF 的方向取四个代表：前一项是 XFDF，后一项是要合并进去的 PDF
 MERGE_CASES = [
-    ("examples/exported.xfdf", "examples/mwnodbDo.pdf"),
-    ("examples/exported34.xfdf", "examples/cc.pdf"),
+    # 在 WebViewer 里做的注释，合并回它对应的那份文档
+    ("examples/samples/word-report-annotations.xml", "examples/samples/word-report.pdf"),
+    ("examples/samples/cnki-paper-annotations.xml", "examples/samples/cnki-paper.pdf"),
+    # 一份文档的注释合并进另一份文档；合并进已经带着注释的 PDF
+    ("examples/samples/word-report-read-back.xfdf", "examples/samples/cnki-paper.pdf"),
+    ("examples/samples/word-report-read-back-doubled.xfdf", "examples/samples/cnki-paper-annotated.pdf"),
 ]
 
 

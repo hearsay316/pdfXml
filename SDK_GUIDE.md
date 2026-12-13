@@ -14,11 +14,8 @@
 ---
 
 ## 1. 这个项目到底在做什么
-[out.pdf](examples/out.pdf)
 很多 PDF 标注工具可以把注释单独导出成 `XFDF` 文件。
-cargo run -p pdfxml-cli -- --from-pdf -i examples/out.pdf -o exported.xfdf
 
-cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/WTchbOFP.pdf -o examples/out2.pdf -v
 比如：
 - 高亮
 - 便签
@@ -56,8 +53,8 @@ pdfxml --from-pdf -i annotated.pdf -o exported.xfdf
 如果你是从仓库源码直接运行 CLI，则使用：
 
 ```bash
-cargo run -p pdfxml-cli -- --from-pdf -i examples/out.pdf -o exported.xfdf
-cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/WTchbOFP.pdf -o examples/out2.pdf -v
+cargo run -p pdfxml-cli -- --from-pdf -i examples/samples/cnki-paper-annotated.pdf -o exported.xfdf
+cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/samples/cnki-paper.pdf -o merged.pdf -v
 ```
 
 ### SDK 用法
