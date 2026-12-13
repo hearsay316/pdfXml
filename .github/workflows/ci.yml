@@ -169,12 +169,23 @@ jobs:
 
           with open(os.path.join(os.environ["RUNNER_TEMP"], "docs-run.log"), encoding="utf-8", errors="replace") as handle:
               text = handle.read()
-          problems = [line for line in text.splitlines() if re.search(r"\.md:\d+: ", line)]
+          # 问题行的样子是“文件.md:行号: 说明”。跳过的命令也打印成这样，但开头是“跳过”，不算问题
+          problems = [line for line in text.splitlines()
+                      if re.search(r"\.md:\d+: ", line) and not line.startswith("跳过 ")]
           if not problems and "文档：检查" not in text:
               # 没有写出最后一行的汇总，说明脚本自己中途退出了
-              problems = ["脚本没有跑完。输出的最后几行：", text[-1500:]]
-          for line in problems[:30]:
-              print("::error title=文档检查::" + line[:700].replace("%", "%25"))
+              problems = ["脚本没有跑完。输出的最后几行：", text[-3000:]]
+          # 一步最多显示 10 条提示，一条提示最长 4000 字符左右。把问题行打包放进去。
+          packs, current = [], ""
+          for line in problems:
+              line = line.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              if current and len(current) + len(line) > 3500:
+                  packs.append(current)
+                  current = ""
+              current += line[:3500] + "%0A"
+          packs.append(current)
+          for pack in packs[:10]:
+              print("::error title=文档检查::" + pack)
           EOF
           cat "$RUNNER_TEMP/docs-run.log"
           exit "${status:-0}"
