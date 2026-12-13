@@ -1,6 +1,6 @@
 # 每次推送和每个合并请求都跑一遍：
-#   格式检查、弯引号检查、clippy、测试、输出是不是确定的。
-# 库和命令行在 Linux、Windows、macOS 上各跑一遍；图形界面单独一个任务。
+#   格式检查、弯引号检查、clippy、测试、输出是不是确定的、文档。
+# 库和命令行在 Linux、Windows、macOS 上各跑一遍；图形界面和文档单独各一个任务。
 # 在 GitHub 上看结果：仓库页面 -> Actions。
 name: CI
 
@@ -139,3 +139,25 @@ jobs:
       # 这里不和 tools/baseline/outputs.txt 比：那份基线是在一台 Windows 机器上收集的，
       # CI 的机器上装的中文字体不一样，带中文的输出会对不上。要比基线，在自己的机器上运行
       # python tools/output_baseline.py check，见 tools/README.md。
+
+  # 文档分两步：先做静态检查（用词、句子、链接、路径），再把文档里的命令和程序真的运行一遍。
+  # 只在 Linux 上跑：文档对三个系统是一样的，样例读的文件都在仓库里。
+  # 第二步要编译文档里的 Rust 示例，还要把输出基线收集两遍，所以时间放得比较宽。
+  docs:
+    name: 文档
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      # 文档里有带中文的自由文本，要从中文字体里取字形
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - run: cargo build -p pdfxml-cli
+      - name: 文档的静态检查
+        run: python tools/check_docs.py
+      - name: 文档里的命令和程序真的运行一遍
+        run: python tools/check_docs.py --run
