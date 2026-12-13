@@ -1,6 +1,8 @@
 # pdfxml SDK 详细说明
 
 > 0.2.0 包含 XFDF / Link / Caret 与高级注释属性升级，XFDF 与 Apryse WebViewer 12.2.1 互通。新诊断 API、公开类型迁移和不兼容变化见第 9 节；`0.1.1` 不包含这些能力。
+>
+> 0.2.1 没有改公开接口，改了三处行为：链接目的地里的 `NaN`、自由文本的底色、读 PDF 时自由文本的文字色。见 9.7 节，升级说明见 `README.md`。
 
 这份文档是给“第一次接触这个项目的人”准备的。
 
@@ -552,7 +554,7 @@ assert!(document.pdf_conversion_warnings().is_empty());
 - Callout 伸出原边界时导出会扩大 PDF Rect/BBox 并重算 RD，以保护端点和文字框；因此首次 PDF 回读的 Rect/Fringe 可能不同，但文字框位置不变，原 SDK 对象不被修改。
 - 这些字段支持新 PDF 和合并已有 PDF；导出时校验手工构造值，失败不会覆盖已有输出。类型化字段应作为唯一数据来源，不要在 `extra` 中再塞同名属性。
 
-### 9.7 与 Apryse WebViewer 互通（0.2.0）
+### 9.7 与 Apryse WebViewer 互通（0.2.0，0.2.1 补了三处）
 
 依据 WebViewer 12.2.1 实跑结果调整，细节和剩余差距见 `WEBVIEWER_COMPATIBILITY_PLAN.md`。验收工具在 `tools/webviewer-check/`。
 
@@ -562,7 +564,7 @@ assert!(document.pdf_conversion_warnings().is_empty());
 - 填充色认标准写法 `interior-color`，历史的 `interiorcolor` 也认。
 - `SquareAnnotation`、`LineAnnotation`、`PolygonAnnotation` 新增 `interior_color: Option<String>`；折线新增 `head_style` / `tail_style: LineEndingStyle`。**字面量构造须补齐**：`interior_color: None`，端点样式用 `LineEndingStyle::None`。
 - 自由文本认 `justification`（`left` / `center` / `centered` / `right`），存入 `align`。
-- 目的地参数写空串（`Zoom=""`）或 `NaN`（`Zoom="NaN"`）都按 null，也就是沿用阅读器的当前值。`callout=""` 按“没有引出线”。`NaN` 这一条是下一版的变化（尚未发布）：WebViewer 在缩放比例没定时会写 `NaN`，0.2.0 读到它会跳过整条链接。
+- 目的地参数写空串（`Zoom=""`）或 `NaN`（`Zoom="NaN"`）都按 null，也就是沿用阅读器的当前值。`callout=""` 按“没有引出线”。`NaN` 这一条是 0.2.1 改的：WebViewer 在缩放比例没定时会写 `NaN`，0.2.0 读到它会跳过整条链接。
 - 增量命令格式 `<add>` / `<modify>` 里的注释照常解析，`<delete>` 里的名字收在 `XfdfDocument::deleted_annotation_ids`（只是收集，导出 PDF 不会删除注释）。
 - 自由文本没写 `width` 时按 **1** 处理，和 WebViewer 的缺省值一致（0.1.x 按 0）；写 `width="0"` 才是没有边框。手工构造的 SDK 对象不受影响，`width` 是几就按几。
 
@@ -586,10 +588,10 @@ assert!(document.pdf_conversion_warnings().is_empty());
 - 写 PDF 时所有非 ASCII 文本（标题、作者、主题、名字）一律用带 BOM 的 UTF-16BE。
 - 读 PDF 时没有 BOM 的字节串：合法 UTF-8 按 UTF-8，否则按 PDFDocEncoding。
 - `/BS` 的样式名为空但带虚线参数时按虚线处理（WebViewer 就这么写），不再跳过整条注释。
-- 自由文本文字颜色依次取 `/TextColor`、默认样式串的 `color:`、默认外观串，三处都没有就是空（导出时按黑色）。不回退到注释主色 `/C`：在自由文本上它是背景色，WebViewer 也没有这一级。这是下一版的变化（尚未发布），0.2.0 会多取一级 `/C`。
+- 自由文本文字颜色依次取 `/TextColor`、默认样式串的 `color:`、默认外观串，三处都没有就是空（导出时按黑色）。不回退到注释主色 `/C`：在自由文本上它是背景色，WebViewer 也没有这一级。这是 0.2.1 改的，0.2.0 会多取一级 `/C`。
 - 自由文本的边框色是默认外观串里的第一个 `rg`，WebViewer 读 XFDF、读 PDF 都是这个取法。写 PDF 时默认外观串原样保留，不再把文字色写进去（以前所有自由文本的边框都变成了文字色）。文字色靠 `/DS` 的 `color:` 传给阅读器：默认样式里没有文字色时补进去，和 `TextColor` 冲突时另写 WebViewer 最先读的 `/TextColor`。
 - 自由文本没有边框色就不画边框，线宽再大也不画；WebViewer 没有边框色时也不画（同时给了填充色 `color` 时它把填充色当边框色）。例外是引出线：没有边框色的引出线按文字色 → 填充色 → 黑色画，并把这个颜色写进 `/DA`。
-- 自由文本的 `color` 是背景色。写 PDF 时它照旧存进 `/C`，并且外观流会把它铺满文本框，再在上面画边框和文字，和 WebViewer 写 PDF 的做法一致。这是下一版的变化（尚未发布）：0.2.0 只存 `/C`、不画底色，WebViewer 之外的阅读器看不到底色。`color="#000000"` 的文本框是黑底，WebViewer 里也是这样。
+- 自由文本的 `color` 是背景色。写 PDF 时它照旧存进 `/C`，并且外观流会把它铺满文本框，再在上面画边框和文字，和 WebViewer 写 PDF 的做法一致。这是 0.2.1 改的：0.2.0 只存 `/C`、不画底色，WebViewer 之外的阅读器看不到底色。`color="#000000"` 的文本框是黑底，WebViewer 里也是这样。
 - 所有图形读回填充色 `/IC`；折线读回端点样式 `/LE`；读回 `/Rot`、`/IRT`、`/RT`、`/State`、`/StateModel` 放进 `extra`（XFDF 往返不丢，写回 PDF 的回复关联尚未实现）。`/RT /Group` 写成 `replyType="group"`，WebViewer 用小写比较这个值。
 - 合并到已有 PDF 时，页面的 `/Annots` 是间接引用也在原数组上追加，不再丢掉原有注释。
 - 一条自由文本的外观画不出来（例如引出线内边距比矩形还大）时，这条不写外观流并告警，不再中止整次转换。其余非法数值、找不到中文字体等错误照常报错且不覆盖输出。

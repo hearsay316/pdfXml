@@ -1,6 +1,6 @@
 [package]
 name = "pdfxml-cli"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Command-line tool for converting XFDF/PDF annotations"
 license = "MIT"
@@ -10,14 +10,15 @@ homepage = "https://github.com/hearsay316/pdfXml.git"
 documentation = "https://docs.rs/pdfxml-cli"
 keywords = ["pdf", "xfdf", "cli"]
 categories = ["command-line-utilities"]
+# 开头的斜杠表示只匹配根目录下的文件（原因见根目录的 Cargo.toml）
 include = [
-    "Cargo.toml",
-    "README.md",
+    "/Cargo.toml",
+    "/README.md",
     "src/**/*.rs"
 ]
 
 [dependencies]
-pdfxml = { path = "..", version = "0.2.0" }
+pdfxml = { path = "..", version = "0.2.1" }
 anyhow = "1.0"
 clap = { version = "4.5", features = ["derive"] }
 log = "0.4"

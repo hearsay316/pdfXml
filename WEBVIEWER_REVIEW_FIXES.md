@@ -2,7 +2,7 @@
 
 日期：2026-12-12
 分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本 0.2.0 已发布到 crates.io（标签 `0.2.0`，提交 `a49df5e`）。
-补充（2026-12-13）：第 8 节的 1、2、4 已经改掉，3 暂缓，记在第 11 节。这三项已经提交（`a2628fc`、`8d7d4c5`、`27a1125`），还没有发布。
+补充（2026-12-13）：第 8 节的 1、2、4 已经改掉，3 暂缓，记在第 11 节。这三项已经提交（`a2628fc`、`8d7d4c5`、`27a1125`），随 0.2.1 发布。
 关联：`WEBVIEWER_COMPATIBILITY_PLAN.md`（方案、决定和实机记录）、`SDK_GUIDE.md` 9.7 节、`ANNOTATION_SUPPORT.md`。
 
 ## 1. 这一轮做了什么
@@ -134,7 +134,7 @@
 
 ## 11. 2026-12-13 补充：第 8 节的 1、2、4
 
-三项都已改完并验证，分三个提交：`a2628fc`（`NaN`）、`8d7d4c5`（文字色）、`27a1125`（背景色）。**还没有发布**。
+三项都已改完并验证，分三个提交：`a2628fc`（`NaN`）、`8d7d4c5`（文字色）、`27a1125`（背景色）。**随 0.2.1 发布**。
 
 | 第 8 节 | 决定 | 怎么改的 | 回归测试 |
 |---|---|---|---|
@@ -201,3 +201,31 @@
 | `src/annotation.rs` | rustdoc：链接目的地参数、自由文本颜色的说明 |
 | `tests/webviewer_compat_test.rs`、`tests/xfdf_upgrade_test.rs` | 新增 6 个回归测试。`Zoom="NaN"` 从“非法目的地”的那个测试里拿出来，放进新的测试 |
 | `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md`、本文 | 同步以上变化 |
+
+## 12. 2026-12-13：0.2.1 的发布准备
+
+0.2.1 装两样东西：第 11 节的三项修复，和依赖升级（`663a4fd`：`quick-xml` 0.36 → 0.42，`ttf-parser` 0.21 → 0.25，`base64` 0.22 → 0.23）。公开接口和 0.2.0 相同：相对 `0.2.0` 的标签，`src`、`cli/src`、`gui/src` 里没有增删任何 `pub` 项。
+
+| 文件 | 内容 |
+|---|---|
+| `Cargo.toml`、`cli/Cargo.toml`、`gui/Cargo.toml`、`Cargo.lock` | 版本号改成 0.2.1，命令行和图形界面依赖 `pdfxml = "0.2.1"` |
+| `README.md` | 中英文各加一段“0.2.1 的变化”：三处行为变化、黑底文本框、依赖的版本 |
+| `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`INSTALL_AND_PUBLISH_STATUS.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md`、`CODE_CLEANUP_PLAN.md`、本文 | “下一版、尚未发布”的说明改成 0.2.1 |
+| `Cargo.toml`、`cli/Cargo.toml` 的 `include` | 根目录的文件名前面加斜杠，见下面 |
+
+**打包多收了文件，已经改掉。** 第一次打包预演打出 108 个文件（下面说的个数都算上 cargo 自己加的 `.cargo_vcs_info.json`），0.2.0 的包里是 35 个。多出来的 73 个都在 `tools/webviewer-check/node_modules/` 里，是 2026-12-13 装的 npm 包各自带的 `README.md`，一共 621 KB。原因在 `Cargo.toml` 的 `include`：`"README.md"` 这样不带斜杠的写法，cargo 会连子目录里同名的文件一起收。0.2.0 的包里就因此多带了一个 `tools/webviewer-check/README.md`。现在根目录的四个文件名前面加了斜杠（`/README.md` 表示只匹配根目录），`cli/Cargo.toml` 里同样改了。改完是 34 个，比 0.2.0 少一个，少的就是那个多带的。
+
+**依赖这一句先做了实验。** 下游项目如果自己直接依赖 `quick-xml`、`ttf-parser`、`base64`，版本要求不用改。在仓库外建了一个项目，把三个包钉死在 `=0.36.2`、`=0.21.1`、`=0.22.1`，同时依赖 pdfxml 0.2.1：`cargo generate-lockfile` 和 `cargo check` 都通过，锁文件里新旧两个版本并存，代价是多编译一份。按范围写（`"0.36"` 等）的也解析通过。整理方案第 17 项原先写“钉死会解析失败”，是错的，已更正。
+
+### 验证
+
+| 项目 | 结果 |
+|---|---|
+| `cargo test --workspace` | 127 个通过：库和命令行 124 个（和第 11 节相同），图形界面 3 个。文档测试另有 34 个通过 |
+| `cargo clippy --workspace --all-targets` | 6 个警告，和第 11 节相同，都在旧代码里：`src/pdf.rs` 4 个、`tests/advanced_annotation_test.rs` 1 个、`gui/src/service.rs` 1 个 |
+| `cargo doc --no-deps -p pdfxml`（`RUSTDOCFLAGS="-D warnings"`） | 0 个警告 |
+| `cargo publish -p pdfxml --dry-run --allow-dirty --registry crates-io` | 通过。打出 34 个文件，4.2 MiB（压缩后 2.2 MiB）。包里的 `Cargo.lock` 有 117 个包，对照本地缓存的注册表索引，没有被撤回的 |
+| `cargo package -p pdfxml-cli --allow-dirty --list` | 6 个文件：`Cargo.toml`、`README.md`、`src/main.rs`，加 cargo 自己加的 `Cargo.lock`、`Cargo.toml.orig`、`.cargo_vcs_info.json` |
+| `cargo publish -p pdfxml-cli --dry-run --allow-dirty --registry crates-io` | 失败，这是预期内的：它依赖的 `pdfxml = "0.2.1"`，要等库发到 crates.io 以后才选得到。库发出去以后再跑一遍 |
+
+cargo 另外提示一条清单警告，0.2.0 的清单也有：`homepage` 和 `repository` 写的是同一个地址。它不影响发布，清理清单的时候一起去掉。

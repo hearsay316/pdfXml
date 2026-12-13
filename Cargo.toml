@@ -1,6 +1,6 @@
 [package]
 name = "pdfxml"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "将 XFDF/XML 注释导出为 PDF 文件或作为 Rust SDK 调用"
 license = "MIT"
@@ -10,11 +10,13 @@ homepage = "https://github.com/hearsay316/pdfXml.git"
 documentation = "https://docs.rs/pdfxml"
 keywords = ["pdf", "xfdf", "annotation"]
 categories = ["parser-implementations"]
+# 开头的斜杠表示只匹配根目录下的文件。不写的话，子目录里同名的文件也会进包，
+# 比如 tools/webviewer-check/node_modules 里各个包自带的 README.md。
 include = [
-    "Cargo.toml",
-    "README.md",
-    "SDK_GUIDE.md",
-    "ANNOTATION_SUPPORT.md",
+    "/Cargo.toml",
+    "/README.md",
+    "/SDK_GUIDE.md",
+    "/ANNOTATION_SUPPORT.md",
     "src/**/*.rs",
     "tests/**/*.rs",
     "tests/fixtures/**/*",
