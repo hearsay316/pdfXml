@@ -6,7 +6,7 @@ use super::*;
 impl PdfAnnotationExporter {
     // 从 PDF 字典读一条 Link。`/A` 和 `/Dest` 同时存在时不猜该用哪个，直接报错，
     // 这条注释会被跳过并记进 skipped。动作只认 URI 和 GoTo，JavaScript、Launch 等一律不转成数据。
-    pub(super) fn read_link(
+    pub(in crate::pdf) fn read_link(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
         base: AnnotationBase,

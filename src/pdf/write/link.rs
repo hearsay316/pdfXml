@@ -1,6 +1,8 @@
-//! 链接（Link）的读写和插入符（Caret）的外观。
+//! 把链接的目标写进 PDF 的注释字典。只写三种：网页地址、页内跳转、命名目的地。
 //!
-//! 链接的动作在这里只被当成数据读取和写出：库不识别 JavaScript、Launch、远程一类的动作，也从不执行任何动作。
+//! 页内跳转要引用页面对象，可是写这一条注释时页面还没有编号。先放一个空引用占位，
+//! 等页面树建好以后，由 `resolve_pending_link_destinations` 回填。目标页不存在就报错，不写出点了没反应的链接。
+
 use super::*;
 
 impl PdfAnnotationExporter {
@@ -8,7 +10,7 @@ impl PdfAnnotationExporter {
     //
     // 页内跳转的目的地数组第一个元素是对页面的引用，但写这里时页面还没有编号，
     // 所以先放一个空引用占位，由 resolve_pending_link_destinations 在页面树建完之后回填。
-    pub(super) fn build_link_fields(
+    pub(in crate::pdf) fn build_link_fields(
         dict: &mut lopdf::Dictionary,
         link: &LinkAnnotation,
     ) -> Result<()> {
@@ -61,7 +63,7 @@ impl PdfAnnotationExporter {
     //
     // 目标页在结果里不存在时直接报错，整个导出失败（发生在写文件之前），
     // 不写出指向不存在页面的链接。
-    pub(super) fn resolve_pending_link_destinations(
+    pub(in crate::pdf) fn resolve_pending_link_destinations(
         &mut self,
         document: &mut lopdf::Document,
     ) -> Result<()> {

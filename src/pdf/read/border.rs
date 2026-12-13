@@ -5,7 +5,7 @@ use super::*;
 impl PdfAnnotationExporter {
     // 从 PDF 读边框样式和虚线参数。优先读 `/BS` 字典；没有时退回旧的 `/Border` 数组
     //（`[横偏移 竖偏移 线宽 [虚线…]]`，有第 4 个元素就算虚线）。
-    pub(super) fn read_border_fields(
+    pub(in crate::pdf) fn read_border_fields(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
     ) -> Result<(Option<BorderStyle>, Option<Vec<f32>>)> {
