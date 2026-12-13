@@ -1,15 +1,15 @@
-//! 解析 XFDF 的选项和诊断。
+//! 解析 XFDF 的选项和诊断信息。
 //!
 //! - `XfdfParseOptions`：资源上限、兼容还是严格、页码基数
 //! - `XfdfParseMode`、`LinkPageNumbering`：两个选项的取值
-//! - `XfdfDiagnostic` 等几个类型：解析过程中记下的问题；`XfdfParseReport` 是文档加诊断
+//! - `XfdfDiagnostic` 等几个类型：解析过程中记下的问题；`XfdfParseReport` 是文档加诊断信息
 
 use super::*;
 
 /// 解析 XFDF 时遇到问题的处理方式。
 ///
-/// 默认是兼容模式：能保留的都保留，问题记进诊断，继续往下解析。
-/// 严格模式适合要求“数据必须干净”的场合：只要出现一条警告级的诊断，整个解析就失败。
+/// 默认是兼容模式：能保留的都保留，问题记进诊断信息，继续往下解析。
+/// 严格模式适合要求“数据必须干净”的场合。只要出现一条警告级的诊断信息，整个解析就失败。
 ///
 /// 两种模式下，畸形 XML（没闭合、重复属性等）都会直接报错，不会“尽量读出来”。
 ///
@@ -32,17 +32,17 @@ use super::*;
 /// ```
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum XfdfParseMode {
-    /// 兼容模式：警告级的诊断只是记录下来，解析继续。默认值。
+    /// 兼容模式：警告级的诊断信息只是记录下来，解析继续。默认值。
     #[default]
     Compatible,
-    /// 严格模式：遇到第一条警告级的诊断就返回错误。
+    /// 严格模式：遇到第一条警告级的诊断信息就返回错误。
     Strict,
 }
 
 /// 页内跳转目的地 `Page` 属性的页码基数。
 ///
-/// 内部模型（[`LinkTarget::Page`]）始终是从 0 开始的页索引，所以这个选项只影响**读取**：
-/// 导出 XFDF 时一律按从 1 起算写出，和 WebViewer 的写法一致。
+/// 内部模型（[`LinkTarget::Page`]）始终是从 0 开始的页索引。所以这个选项只影响**读取**。
+/// 导出 XFDF 时一律从 1 起算，和 WebViewer 的写法一致。
 ///
 /// 默认从 1 起算，和 Apryse WebViewer 一致；pdfxml 0.1.x 是从 0 起算。
 /// 只有读 0.1.x 版写出的 XFDF，或者确认来源就是从 0 起算时，才需要换成从 0 起算。
@@ -102,7 +102,7 @@ impl LinkPageNumbering {
 
 /// 解析 XFDF 时的选项：资源上限、兼容策略和页码基数。
 ///
-/// 默认值对绝大多数文件够用。通常只需要改其中一两项，其余保持默认：
+/// 默认值对绝大多数文件够用。多数时候只要改一两项：
 ///
 /// ```
 /// use pdfxml::{LinkPageNumbering, XfdfParseMode, XfdfParseOptions};
@@ -148,16 +148,16 @@ impl Default for XfdfParseOptions {
     }
 }
 
-/// 诊断的严重级别。
+/// 诊断信息的严重级别。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XfdfDiagnosticSeverity {
-    /// 只是说明：库里保留了一段扩展数据。严格模式下也不会因为这类诊断失败。
+    /// 只是说明：库里保留了一段扩展数据。严格模式下也不会因为这类诊断信息失败。
     Info,
     /// 警告：有数据被改写、忽略，或者没能转换。严格模式下遇到它就失败。
     Warning,
 }
 
-/// 诊断的类别，方便程序按类处理（比如只挑出某几类提示）。
+/// 诊断信息的类别，方便程序按类处理（比如只挑出某几类提示）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XfdfDiagnosticCode {
     /// 根元素缺少 XFDF 命名空间声明，已按历史兼容格式解析。
@@ -168,8 +168,8 @@ pub enum XfdfDiagnosticCode {
     InvalidAttribute,
     /// 缺少必需的属性，已改用默认值或留空。
     MissingAttribute,
-    /// 遇到还没实现的注释类型（redact、fileattachment、sound、widget 等），
-    /// 或者一条注释的数据有问题、建不成模型（例如链接同时写了两个目标）。
+    /// 遇到还没实现的注释类型。例如 redact、fileattachment、sound。表单控件 widget 也算。
+    /// 或者一条注释的数据有问题，建不成模型。例如链接同时写了两个目标。
     /// 两种情况下原始 XML 都保存在 [`XfdfDocument::unsupported_annotations`] 里，不导出 PDF。
     UnsupportedAnnotation,
     /// 一段扩展数据原样保留了下来（Info 级）。
@@ -178,7 +178,7 @@ pub enum XfdfDiagnosticCode {
     UnsupportedStructure,
 }
 
-/// 解析过程中的一条诊断：出了什么问题、在哪里。
+/// 解析过程中的一条诊断信息：出了什么问题、在哪里。
 #[derive(Debug, Clone)]
 pub struct XfdfDiagnostic {
     /// 严重级别。
@@ -195,14 +195,14 @@ pub struct XfdfDiagnostic {
     pub message: String,
 }
 
-/// 解析结果：文档本身，加上解析过程中产生的诊断。
+/// 解析结果：文档本身，加上解析过程中产生的诊断信息。
 ///
-/// 兼容模式下，有诊断不代表失败：能读的数据都在 [`document`](Self::document) 里，
-/// 诊断只是说明哪些地方被改写、忽略或者保留成了扩展。要不要提示用户，由调用方决定。
+/// 兼容模式下，有诊断信息不代表失败。能读的数据都在 [`document`](Self::document) 里。
+/// 诊断信息只说明哪些地方被改写、忽略，或者保留成了扩展。要不要提示用户，由调用方决定。
 #[derive(Debug, Clone)]
 pub struct XfdfParseReport {
     /// 解析出来的文档。
     pub document: XfdfDocument,
-    /// 解析过程中的诊断，按出现的先后排列。
+    /// 解析过程中的诊断信息，按出现的先后排列。
     pub diagnostics: Vec<XfdfDiagnostic>,
 }

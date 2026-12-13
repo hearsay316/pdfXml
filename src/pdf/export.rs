@@ -5,20 +5,21 @@ use super::*;
 impl PdfAnnotationExporter {
     /// 把 XFDF 注释导出到一个新的 PDF 文件。
     ///
-    /// 不需要原来的 PDF：按 [`XfdfDocument::total_pages`] 新建同样多的空白页，页面大小是 A4
-    /// （或 [`with_page_size`](Self::with_page_size) 设的值），每页左上角带一行 `Annotations - Page N`，
-    /// 注释写成 PDF 注释对象。`output_path` 已有文件时会被覆盖。
+    /// 不需要原来的 PDF。按 [`XfdfDocument::total_pages`] 新建同样多的空白页。页面大小是 A4，
+    /// 或者 [`with_page_size`](Self::with_page_size) 设的值。
+    /// 每页左上角带一行 `Annotations - Page N`。注释写成 PDF 的注释对象。
+    /// `output_path` 已有文件时会被覆盖。
     ///
-    /// 转换成 PDF 时做不到的事（表单字段、未实现的注释类型等）不会写进去，
+    /// 转换成 PDF 时做不到的事，不会写进去。例如表单字段、没实现的注释类型。
     /// 可以先用 [`XfdfDocument::pdf_conversion_warnings`] 查出来。
     ///
     /// # 错误
     ///
     /// 数据上的问题都在写文件之前检查出来，这类错误不会产生输出文件。常见的几种：
     ///
-    /// - 页内链接指向的页在结果里不存在。新 PDF 的页数只按注释所在的页算，
-    ///   所以“只有第 1 页有注释、链接指向第 3 页”的 XFDF 会失败。
-    /// - 自由文本里有中文，但系统里找不到中文字体。默认在 Windows、macOS、Linux 的常见位置找，
+    /// - 页内链接指向的页在结果里不存在。新 PDF 的页数只按注释所在的页算。所以只有第 1 页有注释、
+    ///   链接指向第 3 页的 XFDF 会失败。
+    /// - 自由文本里有中文，但系统里找不到中文字体。库默认在 Windows、macOS、Linux 的常见位置找。
     ///   也可以用环境变量 `PDFXML_CJK_FONT` 指定字体文件。
     ///
     /// 写文件这一步本身出错（磁盘满、没有权限等）同样返回错误，但这时目标文件可能已经不完整。
@@ -84,8 +85,8 @@ impl PdfAnnotationExporter {
     /// `input_path` 只读不写，所以输出应当是另一个文件：写成同一路径时，保存中途出错会把原文件弄坏。
     ///
     /// - 原 PDF 已有的页：XFDF 里这一页的注释追加在页面原有注释的后面。
-    /// - XFDF 的页码超出原 PDF 页数：在文档末尾补建空白页来放这些注释，页面大小是 A4
-    ///   （或 [`with_page_size`](Self::with_page_size) 设的值），不会悄悄丢掉注释。
+    /// - XFDF 的页码超出原 PDF 页数：在文档末尾补建空白页，放这些注释。页面大小是 A4，
+    ///   或者 [`with_page_size`](Self::with_page_size) 设的值。注释不会悄悄丢掉。
     ///
     /// # 错误
     ///

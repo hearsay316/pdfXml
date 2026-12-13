@@ -4,7 +4,7 @@ use super::*;
 
 /// 方形注释。
 ///
-/// 本质上是一个矩形框标记，通常最关心边框宽度和颜色。
+/// 矩形框。最常改的是边框宽度和颜色。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SquareAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。其中 `color` 是边框色。
@@ -49,8 +49,8 @@ pub struct CircleAnnotation {
 /// - 终点
 /// - 两端样式（比如箭头、圆点、方块）
 ///
-/// 两端样式分两头：`head_style` 在**起点**那一端，`tail_style` 在**终点**那一端
-/// （XFDF 的 `head` / `tail`，PDF `/LE` 数组也是按这个顺序写）。
+/// 两端样式分两头。`head_style` 在**起点**那一端，`tail_style` 在**终点**那一端。
+/// XFDF 里是 `head` 和 `tail`。PDF 的 `/LE` 数组也按这个顺序写。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LineAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。其中 `color` 是线条颜色。
@@ -139,8 +139,7 @@ fn default_polygon_closed() -> bool {
 
 /// 墨水注释（手绘）。
 ///
-/// 这类注释通常不是规则图形，而是用户手绘出来的一串轨迹。
-/// 所以这里保存的是多段路径数据。
+/// 墨迹是手绘出来的一串轨迹，不是规则图形。这里保存的是多段路径的坐标。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InkAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。其中 `color` 是墨迹颜色。

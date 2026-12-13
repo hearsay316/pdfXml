@@ -10,7 +10,7 @@
 //! - `caret.rs`：插入符
 //! - `base.rs`、`color.rs`、`rect.rs`、`styles.rs`：公共字段、颜色、矩形、边框和线端的样式
 //!
-//! 这些类型都从 crate 根导出。`pdfxml::Color` 和 `pdfxml::annotation::Color` 是同一个类型。
+//! 这些类型都从库的根上导出。`pdfxml::Color` 和 `pdfxml::annotation::Color` 是同一个类型。
 
 mod base;
 mod caret;
@@ -38,10 +38,8 @@ use std::collections::HashMap;
 
 /// 统一收口的注释总类型。
 ///
-/// 当前项目支持的各种注释，最后都会被包进这个枚举里。
-/// 这样外层逻辑就不用到处分别处理十几种结构体，
-/// 而是可以先拿一个统一的 `Annotation`，
-/// 再根据类型做分发：按页分组、判断类型、导出到 PDF 或 XFDF。
+/// 库支持的每一种注释，都包在这个枚举里。这样外层逻辑不用到处分别处理十几种结构体。
+/// 可以先拿一个统一的 `Annotation`。再按类型分发：按页分组、判断类型、导出到 PDF 或 XFDF。
 ///
 /// ```
 /// use pdfxml::{Annotation, XfdfDocument};

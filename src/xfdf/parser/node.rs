@@ -24,7 +24,7 @@ pub(super) struct XmlNode {
     pub(super) namespaces: BTreeMap<String, String>,
     /// 子节点，保持文档顺序：文本和子元素交错。
     pub(super) children: Vec<XmlPart>,
-    /// 元素起始标签在输入里的字节偏移，诊断里的 `byte_offset` 取自这里。
+    /// 元素起始标签在输入里的字节偏移，诊断信息里的 `byte_offset` 取自这里。
     pub(super) offset: u64,
 }
 
@@ -104,7 +104,7 @@ impl XmlNode {
 /// 这里把它们还原成真实字符，否则 PDF 里会原样显示 `\n`。
 ///
 /// 为避免破坏真实的反斜杠，只要出现下面任一情况就整段保持原样：
-/// - 转义出现在 Windows 盘符路径里（`C:\new` 的 `\n` 不是换行）；
+/// - 转义在 Windows 盘符路径里（`C:\new` 的 `\n` 不是换行）；
 /// - 出现无法识别的反斜杠序列（正则 `\d`、`\x` 等）。
 ///
 /// 返回 `None` 表示这段文本不需要改写。
@@ -261,8 +261,8 @@ fn shift_escape_error(error: EscapeError, base: usize) -> quick_xml::Error {
 
 /// 把 XML 读成一棵节点树，并按选项限制输入大小、节点数量和嵌套深度。
 ///
-/// 序列化（`to_xfdf_string`）也用它来复查自己的输出，
-/// 所以手工构造的扩展属性或原始 XML 里要是混进了坏数据，会在返回给调用方之前被发现。
+/// 序列化（`to_xfdf_string`）也用它来复查自己的输出。所以手工构造的扩展属性或原始 XML
+/// 里混进了坏数据，会在返回给调用方之前被发现。
 pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode> {
     if xml.len() > options.max_input_bytes {
         return Err(invalid(format!(

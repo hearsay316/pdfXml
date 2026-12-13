@@ -4,9 +4,10 @@ use super::*;
 
 /// 注释边框的样式，对应 XFDF 的 `style` 属性和 PDF 的 `/BS /S`。
 ///
-/// 实线（`Solid`）和虚线（`Dashed`）由库自己画外观流；斜面（`Bevelled`）、内凹（`Inset`）
-/// 和下划线（`Underline`）只写进 PDF 字典，交给阅读器显示，
-/// 导出前 [`XfdfDocument::pdf_conversion_warnings`](crate::XfdfDocument::pdf_conversion_warnings) 会提示这一点。
+/// 实线（`Solid`）和虚线（`Dashed`）由库自己画外观；斜面（`Bevelled`）、
+/// 内凹（`Inset`）和下划线（`Underline`）只写进 PDF 的注释字典。显示交给阅读器。
+/// 导出前 [`XfdfDocument::pdf_conversion_warnings`](crate::XfdfDocument::pdf_conversion_warnings)
+/// 会提示这一点。
 ///
 /// ```
 /// use pdfxml::BorderStyle;
@@ -31,8 +32,14 @@ pub enum BorderStyle {
 }
 
 impl BorderStyle {
-    /// 从 XFDF 的属性值或 PDF 的名称得到样式，**区分大小写**：
-    /// `solid`/`S`、`dash`/`dashed`/`D`、`bevelled`/`beveled`/`B`、`inset`/`I`、`underline`/`U`。
+    /// 从 XFDF 的属性值或 PDF 的名称得到样式，**区分大小写**。认的名字：
+    ///
+    /// - `solid`、`S`：实线
+    /// - `dash`、`dashed`、`D`：虚线
+    /// - `bevelled`、`beveled`、`B`：斜面
+    /// - `inset`、`I`：内凹
+    /// - `underline`、`U`：下划线
+    ///
     /// 不认识的名字返回 `None`。
     pub fn from_name(name: &str) -> Option<Self> {
         match name {

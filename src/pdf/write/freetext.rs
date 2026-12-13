@@ -1,5 +1,5 @@
-//! 把一条自由文本写成 PDF 的注释字典。自由文本是属性最多的一种注释：文字、文字色、底色、
-//! 边框、对齐、引出线、内边距、富文本，每一项在 PDF 里都有对应的地方。
+//! 把一条自由文本写成 PDF 的注释字典。自由文本是属性最多的一种注释。文字、文字色、底色、边框、对齐、
+//! 引出线、内边距、富文本，每一项在 PDF 里都有对应的地方。
 
 use super::*;
 
@@ -58,8 +58,9 @@ impl PdfAnnotationExporter {
 
     /// FreeText 写进 PDF 的 `/DS`，以及是否还需要 `/TextColor`（WebViewer 自己的扩展键）。
     ///
-    /// WebViewer 读 PDF 时的文字色是 `/TextColor` → `/DS` 的 `color:` → `/DA` 的 `rg` → 黑色，
-    /// 和它读 XFDF 时的优先级一致（`TextColor` 属性压过默认样式），也就是模型里 `text_color` 的优先级。
+    /// WebViewer 读 PDF 时的文字色依次取 `/TextColor`、`/DS` 的 `color:`、`/DA` 的 `rg`，
+    /// 都没有是黑色。这和它读 XFDF 时的优先级一致：`TextColor` 属性压过默认样式。
+    /// 也就是模型里 `text_color` 的优先级。
     ///
     /// `/DA` 里的 `rg` 是边框色，不能再借它传文字色，所以：
     /// - 默认样式里没有文字色、按上面的顺序回退也得不到它时，补进 `/DS`（Acrobat 也认 `color:`）；
@@ -98,10 +99,10 @@ impl PdfAnnotationExporter {
 
     /// FreeText 最终写进 PDF 的 `/DA`，以及外观里边框和引出线用的颜色（`None` 表示不画）。
     ///
-    /// 边框色只认默认外观串里的第一个 `rg`，没有就不画边框。WebViewer 没有边框色时也不画
-    /// （只有同时给了填充色 `color` 时它把填充色当边框色，和底色同色，看不出来）。
-    /// 引出线例外：没有边框色的引出线看不见，所以按文字色 → 填充色 → 黑色取一个，
-    /// 并写进 `/DA`，让 WebViewer 读到的边框色和外观流里画的一致。
+    /// 边框色只认默认外观串里的第一个 `rg`，没有就不画边框。WebViewer 没有边框色时也不画。
+    /// 只有同时给了填充色 `color` 时，它把填充色当边框色。边框和底色同色，看不出来。引出线例外：
+    /// 没有边框色的引出线看不见。所以按文字色、填充色、黑色的顺序取一个。取到的颜色写进 `/DA`，
+    /// WebViewer 读到的边框色就和外观流里画的一致。
     fn freetext_border(
         annotation: &FreeTextAnnotation,
         base_da: &str,
@@ -134,11 +135,11 @@ impl PdfAnnotationExporter {
             .map(|c| (c.r, c.g, c.b))
     }
 
-    /// FreeText 的默认资源 `/DR`。`/DA` 里写到的字体要能在这里找到，阅读器才会用它来重新生成外观
-    ///（找不到就去页面资源里找，再找不到就用自己的默认字体）。
+    /// FreeText 的默认资源 `/DR`。`/DA` 里写到的字体要能在这里找到，阅读器才会用它来重新生成外观。
+    /// 找不到就去页面资源里找，再找不到就用自己的默认字体。
     ///
-    /// 中日韩文字配一个 STSong-Light 的 Type0 字体，编码是 UniGB-UCS2-H，能表示 UTF-16 写的 `/Contents`；
-    /// 其他文字按标准 14 款字体声明，不嵌入字体文件。
+    /// 中日韩文字配一个 Type0 字体，名字是 STSong-Light。编码是 UniGB-UCS2-H。
+    /// 它能表示 UTF-16 写的 `/Contents`；其他文字按标准 14 款字体声明，不嵌入字体文件。
     fn build_freetext_dr(da: &str, is_cjk: bool) -> lopdf::Dictionary {
         let resource_name =
             parse_font_resource_name_from_da(da).unwrap_or_else(|| "Helvetica".to_string());
@@ -215,9 +216,9 @@ impl PdfAnnotationExporter {
 
     /// 生成富文本片段（`<span>`）用的 CSS：字体、字号、颜色。
     ///
-    /// 有的阅读器（比如 WPS）从 `/RC` 里读 FreeText 的编辑内容，片段没写字号就会把这一段弄丢，
-    /// 编辑器里显示字号 0.0、什么都画不出来。所以字号一定要写出来：
-    /// 先看 `defaultstyle`，再看默认外观串，都没有时是 12。
+    /// 有的阅读器（比如 WPS）从 `/RC` 里读 FreeText 的编辑内容。片段没写字号，就会把这一段弄丢。
+    /// 编辑器里显示字号 0.0，什么都画不出来。所以字号一定要写出来：先看 `defaultstyle`，
+    /// 再看默认外观串，都没有时是 12。
     fn build_freetext_rich_text_style(annotation: &FreeTextAnnotation) -> String {
         let mut style = String::new();
 
@@ -282,8 +283,9 @@ impl PdfAnnotationExporter {
 
     /// FreeText 的 `/RC`（富文本内容）。阅读器自己重新生成外观、或者用户双击进入编辑时会读它。
     ///
-    /// 没有 `/RC` 时，Acrobat 等阅读器只用 `/Contents` 加 `/DA` 重画，字体对不上时文字会变成空白
-    ///（点一下注释，文字就消失了）。`/RC` 给出一份带样式的 Unicode 文本，Acrobat 自己写 FreeText 时也会带这个字段。
+    /// 没有 `/RC` 时，Acrobat 等阅读器只用 `/Contents` 加 `/DA` 重画。字体对不上时文字会变成空白。
+    /// 比如点一下注释，文字就消失了。`/RC` 给出一份带样式的 Unicode 文本。
+    /// Acrobat 自己写 FreeText 时也会带这个字段。
     ///
     /// XFDF 里带了富文本（`contents-richtext`）就原样使用；否则用纯文本正文生成，每行一个 `<p>`。
     /// 没有正文也没有富文本时返回 `None`。
@@ -325,8 +327,9 @@ impl PdfAnnotationExporter {
         Some(body)
     }
 
-    /// 组装 FreeText 的 PDF 字典，顺序是：公共字段 → 背景色 → `/DS` 与 `/TextColor`（文字色）→
-    /// `/RC`（富文本）→ `/DA`、`/DR` 与边框色 → 引出线、内边距 → 外观流。边框字段（`/BS`）由调用方随后写入。
+    /// 组装 FreeText 的 PDF 字典。先写公共字段、背景色、`/DS` 与 `/TextColor`（文字色）、
+    /// `/RC`（富文本）。再写 `/DA`、`/DR` 与边框色，然后是引出线、内边距，最后是外观流。
+    /// 边框字段（`/BS`）由调用方随后写入。
     pub(in crate::pdf) fn build_freetext_annotation(
         &self,
         document: &mut lopdf::Document,

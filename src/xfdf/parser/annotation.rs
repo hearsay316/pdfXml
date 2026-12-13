@@ -1,6 +1,6 @@
 //! 读一条注释元素：收集属性和子元素，交给 `annotation_from_attrs` 建成模型。
 //!
-//! 建不起来的不让整个文件失败：记一条诊断，原始 XML 放进 `unsupported_annotations`。
+//! 建不起来的不让整个文件失败：记一条诊断信息，原始 XML 放进 `unsupported_annotations`。
 //! 弹窗在这里递归读入，带上父注释的名字。
 
 use super::*;
@@ -9,7 +9,7 @@ impl Context<'_> {
     // 解析一条注释。`node` 是注释元素；弹窗会带 `parent`，里面是父注释的名字和属性。
     //
     // 能建的交给 annotation_from_attrs；建不起来的（属性矛盾、链接目标不合法……）
-    // 不让整个文件失败，而是记一条诊断，把原始 XML 放进 unsupported_annotations，XFDF 往返时不丢。
+    // 不让整个文件失败，而是记一条诊断信息，把原始 XML 放进 unsupported_annotations，XFDF 往返时不丢。
     pub(super) fn annotation(
         &mut self,
         node: &XmlNode,

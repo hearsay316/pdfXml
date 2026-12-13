@@ -115,7 +115,7 @@ pub(in crate::pdf) fn extract_fill_color_from_da(da: &str) -> (f32, f32, f32) {
 
 /// FreeText 的边框色：只认默认外观串里的第一个 `rg`，没有就是“无边框色”。
 ///
-/// WebViewer（12.2.1 实测）读 XFDF 和读 PDF 时都这样取边框色，`RG`、`g`、`k`、`sc` 一概不认。
+/// WebViewer（12.2.1 实测）读 XFDF 和读 PDF 时都这样取边框色。`RG`、`g`、`k`、`sc` 一概不认。
 pub(in crate::pdf) fn border_color_from_da(da: &str) -> Option<(f32, f32, f32)> {
     FILL_COLOR_CAPTURE
         .captures(da)
@@ -185,9 +185,9 @@ pub(in crate::pdf) fn parse_alignment_from_style(style: Option<&str>) -> i32 {
 
 /// 从 FreeText 的 `defaultstyle` 串里取出文字颜色（`color:#4E7DE9`）。
 ///
-/// Acrobat 这类工具常常把真正的文字颜色写在 `defaultstyle` 里，同时把默认外观串（`/DA`）里的颜色写成白色，
-/// 因为它们指望外观流自己带上颜色。这里的外观流是库自己画的，所以要让样式里的颜色优先于 `/DA` 里的白色，
-/// 否则文字会被画成白色，看起来就像没有显示出来。
+/// Acrobat 这类工具常常把真正的文字颜色写在 `defaultstyle` 里。
+/// 默认外观串（`/DA`）里的颜色同时写成白色。它们指望外观流自己带上颜色。这里的外观流是库自己画的。
+/// 所以样式里的颜色要优先于 `/DA` 里的白色。否则文字画成白色，看起来就像没有显示出来。
 pub(in crate::pdf) fn parse_color_from_style(style: Option<&str>) -> Option<String> {
     let style = style?;
     for segment in style.split(';') {

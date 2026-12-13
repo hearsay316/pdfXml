@@ -110,8 +110,8 @@ impl LinkDestinationMode {
         }
     }
 
-    /// 这种显示方式带的参数名，顺序和 XFDF 属性、PDF 目的地数组一致。
-    /// 参数值是 `None`（XFDF 里写空串、`null` 或 `NaN`）表示沿用阅读器的当前值。
+    /// 这种显示方式带的参数名，顺序和 XFDF 属性、PDF 目的地数组一致。参数值是 `None`（XFDF 里写空串、
+    /// `null` 或 `NaN`）表示沿用阅读器原来的值。
     pub fn parameter_names(self) -> &'static [&'static str] {
         match self {
             Self::XYZ => &["Left", "Top", "Zoom"],
@@ -126,7 +126,7 @@ impl LinkDestinationMode {
 /// 跳转到目标页后的显示方式和它的参数。
 ///
 /// `parameters` 和 [`LinkDestinationMode::parameter_names`] 一一对应；
-/// 某个参数是 `None` 表示沿用阅读器的当前值。默认是整页显示（`Fit`）。
+/// 某个参数是 `None` 表示沿用阅读器原来的值。默认是整页显示（`Fit`）。
 ///
 /// 读 XFDF 时，空串、`null` 和 `NaN` 三种写法都算 `None`。Apryse WebViewer 在缩放比例还没定下来时
 /// 会写 `Zoom="NaN"`，这种链接照常转换，不会丢。无穷大和写错的值仍然报错。
@@ -161,11 +161,11 @@ impl Default for LinkDestinationView {
 
 /// 链接的目标。支持外部地址、命名目的地和页内跳转三种。
 ///
-/// 页内跳转的 `page` 在模型里始终是从 0 开始的页索引；XFDF 里 `Page` 属性从几起算
-/// 由 [`LinkPageNumbering`](crate::LinkPageNumbering) 决定（默认从 1）。
+/// 页内跳转的 `page` 在模型里始终是从 0 开始的页索引；XFDF 里 `Page` 属性从几起算，
+/// 见 [`LinkPageNumbering`](crate::LinkPageNumbering)。默认从 1 起算。
 ///
-/// 这里只保存目标信息，库不会访问网络、启动程序或执行脚本。
-/// JavaScript、Launch、GoToR 这类动作不支持：从 PDF 读到时，这条链接会被跳过并报告原因。
+/// 这里只保存目标信息，库不会访问网络、启动程序或执行脚本。JavaScript、Launch、GoToR 这类动作不支持。
+/// 从 PDF 读到时，这条链接被跳过，并报告原因。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum LinkTarget {
@@ -177,8 +177,8 @@ pub enum LinkTarget {
         #[serde(default)]
         is_map: bool,
     },
-    /// 命名目的地（PDF `/Dest` 是一个名字）。只保存名称；库不创建也不查找名称树，
-    /// 要跳得过去，目标 PDF 里得已经有同名的目的地。
+    /// 命名目的地（PDF `/Dest` 是一个名字）。只保存名称；库不创建也不查找名称树。要跳得过去，
+    /// 目标 PDF 里要先有同名的目的地。
     Named {
         /// 目的地的名字。
         name: String,
@@ -205,8 +205,8 @@ pub struct LinkAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。
     #[serde(flatten)]
     pub base: AnnotationBase,
-    /// 链接目标。`None` 表示只有一块链接区域、点了不跳转
-    /// （XFDF 里的链接没写目标时就是这样，同时会给一条提示）。
+    /// 链接目标。`None` 表示只有一块链接区域，点了不跳转。XFDF 里的链接没写目标时就是这样，
+    /// 同时会给一条提示。
     pub target: Option<LinkTarget>,
     /// 点击时的高亮方式，默认反色。
     #[serde(default)]

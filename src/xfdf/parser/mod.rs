@@ -4,7 +4,7 @@
 //! - `annotation`：读一条注释元素；`build`：从属性建出模型；`attrs`：属性先检查一遍
 //! - `fields`：表单字段；`link`：链接目标；`flags`：`flags`、`dashes` 等属性值
 //!
-//! 能读的都读，问题记成诊断。兼容模式下，一条注释读不了不让整个文件失败。
+//! 能读的都读，问题记成诊断信息。兼容模式下，一条注释读不了不让整个文件失败。
 
 use super::*;
 
@@ -38,7 +38,7 @@ pub(in crate::xfdf) fn check_xml(xml: &str, options: &XfdfParseOptions) -> Resul
 // 一次解析过程里累积的状态。
 struct Context<'a> {
     options: &'a XfdfParseOptions,
-    // 到目前为止的诊断，按出现的先后排列。
+    // 到目前为止的诊断信息，按出现的先后排列。
     diagnostics: Vec<XfdfDiagnostic>,
     // 根元素没有声明命名空间时置位：此时它的子孙即使没有前缀也算作 XFDF（历史兼容格式）。
     allow_unbound: bool,
@@ -52,7 +52,7 @@ impl Context<'_> {
             || (node.namespace.is_none() && self.allow_unbound)
     }
 
-    // 记录一条诊断。只有 PreservedExtension 是 Info 级，其余都是 Warning；
+    // 记录一条诊断信息。只有 PreservedExtension 是 Info 级，其余都是 Warning；
     // 严格模式下 Warning 直接变成错误，整个解析失败。
     fn issue(
         &mut self,

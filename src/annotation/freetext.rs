@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// 自由文本引出线（callout）的几何，用 PDF 用户空间坐标（原点在页面左下角，单位 point）。
+/// 自由文本引出线（callout）的几何。坐标是 PDF 用户空间坐标：原点在页面左下角，单位 point。
 ///
 /// 一条引出线由三个点组成：
 /// - [`CalloutLine::start`]：被标记的位置，线从这里出发，端点样式画在这一端；
@@ -77,19 +77,18 @@ impl CalloutLine {
 
 /// 自由文本注释。
 ///
-/// 它和普通便签注释最大的区别是：
-/// 内容通常直接显示在页面上，而不是点开图标后再看。
+/// 它和便签的区别：内容直接显示在页面上，不用点开图标。
 ///
-/// 所以除了公共字段，它还会关心：
+/// 除了公共字段，它还有四项：
 /// - 文本样式
 /// - 默认外观
 /// - 文字颜色
 /// - 左中右对齐方式
 ///
-/// 颜色分三处，互不相干：`base.color` 是背景色，[`default_appearance`](Self::default_appearance)
-/// 里的填充色 `rg` 是边框色，[`text_color`](Self::text_color) 是文字色。
+/// 颜色有三处，互不相干。`base.color` 是背景色。默认外观串里的填充色 `rg` 是边框色，
+/// 见 [`default_appearance`](Self::default_appearance)。文字色是 [`text_color`](Self::text_color)。
 ///
-/// 构造时别忘了 `width`：结构体默认是 `0`，也就是没有边框；从 XFDF 读入时没写 `width` 按 1 处理。
+/// 注意 `width`：结构体默认是 `0`，也就是没有边框；从 XFDF 读入时没写 `width` 按 1 处理。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FreeTextAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。其中 `color` 是背景色。
@@ -105,7 +104,7 @@ pub struct FreeTextAnnotation {
     /// 默认外观串（XFDF 的 `<defaultappearance>` 子元素，PDF `/DA`）：
     /// 字体、字号和颜色算子，例如 `0.894 0.259 0.204 rg /Helvetica 12 Tf`。
     ///
-    /// 导出 PDF 时原样保留（中日韩文字会把字体换成 `STSong-Light`）。里面的填充色 `rg` 是**边框色**，
+    /// 导出 PDF 时原样保留（中日韩文字会把字体换成 `STSong-Light`）。里面的填充色 `rg` 是**边框色**。
     /// Apryse WebViewer 读 XFDF 和读 PDF 都这样取；文字色请用 `text_color` 或默认样式里的 `color:`。
     #[serde(rename = "defaultappearance", skip_serializing_if = "Option::is_none")]
     pub default_appearance: Option<String>,
@@ -113,7 +112,7 @@ pub struct FreeTextAnnotation {
     /// 文字颜色，`#RRGGBB`（XFDF `TextColor`）。它优先于默认样式里的 `color:`。
     ///
     /// 从 PDF 读入时依次取 `/TextColor`、`/DS` 里的 `color:`、`/DA` 的 `rg`，都没有就是空，
-    /// 导出时按黑色。注释主色（`base.color`，PDF 的 `/C`）不会被当成文字色：在自由文本上它是背景色。
+    /// 导出时按黑色。注释主色（`base.color`，PDF 的 `/C`）不用作文字色。在自由文本上它是背景色。
     #[serde(rename = "TextColor", skip_serializing_if = "Option::is_none")]
     pub text_color: Option<String>,
 
@@ -137,8 +136,8 @@ pub struct FreeTextAnnotation {
 
     /// 边框宽度，单位 point。
     ///
-    /// 从 XFDF 读入时，没写 `width` 按 **1** 处理（和 Apryse WebViewer 的缺省值一致）；
-    /// 写 `width="0"` 才是没有边框和引出线。手工构造结构体时不会自动变成 1，需要自己设置。
+    /// 从 XFDF 读入时，没写 `width` 按 **1** 处理。这和 Apryse WebViewer 的缺省值一致。
+    /// 写 `width="0"` 才是没有边框和引出线。手工构造结构体时要自己设成 1。
     #[serde(default)]
     pub width: f32,
 }

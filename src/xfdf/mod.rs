@@ -3,7 +3,7 @@
 //! - [`XfdfDocument`] 是读进来的文档，也能再写成 XFDF。读入和写出的方法都在它上面
 //! - `parser`：把 XFDF 读成模型
 //! - `writer`：把模型写成 XFDF
-//! - `options`：解析选项、诊断和页码基数
+//! - `options`：解析选项、诊断信息和页码基数
 //! - `attributes`：每种注释在 XFDF 里有哪些属性
 //! - `richtext`：富文本转纯文本
 //!
@@ -43,14 +43,15 @@ pub const XFDF_NAMESPACE: &str = "http://ns.adobe.com/xfdf/";
 
 /// 一份解析好的 XFDF 文档。
 ///
-/// 它里面通常会包含：
+/// 它里面包含：
 /// - 注释列表，这是最主要的内容
 /// - 表单字段
 /// - 文档级的信息：引用的 PDF、文档标识、根元素上的其他属性
 ///
-/// 解析时读不进去的东西不会悄悄丢掉：还没实现的注释类型和文档级扩展原样留在
-/// [`unsupported_annotations`](Self::unsupported_annotations) 和 [`extensions`](Self::extensions) 里，
-/// 导出 XFDF 时会写回去。它们不会写进 PDF，可以用 [`pdf_conversion_warnings`](Self::pdf_conversion_warnings) 查出来。
+/// 解析时读不进去的东西不会悄悄丢掉。还没实现的注释类型和文档级扩展原样留着，
+/// 见 [`unsupported_annotations`](Self::unsupported_annotations) 和 [`extensions`](Self::extensions)。
+/// 导出 XFDF 时会写回去。它们不会写进 PDF，
+/// 可以用 [`pdf_conversion_warnings`](Self::pdf_conversion_warnings) 查出来。
 ///
 /// 可以解析得到，也可以手工构造；两种来源都能导出 PDF 和 XFDF。
 #[derive(Debug, Clone, Default)]
@@ -71,8 +72,8 @@ pub struct XfdfDocument {
     pub file_reference: Option<String>,
     /// `<ids>` 里的文档标识。只在 XFDF 往返时保留，不会改写 PDF 的标识。
     pub ids: Option<XfdfIds>,
-    /// 没法转成 [`Annotation`] 的注释的原始 XML（例如还没实现的 redact、fileattachment、sound）。
-    /// 只用于 XFDF 往返，不导出 PDF。
+    /// 没法转成 [`Annotation`] 的注释，原始 XML 放在这里。例如还没实现的 redact、fileattachment、
+    /// sound。只用于 XFDF 往返，不导出 PDF。
     pub unsupported_annotations: Vec<String>,
     /// 文档级的未知元素或扩展的原始 XML，只用于 XFDF 往返，不导出 PDF。
     pub extensions: Vec<String>,
@@ -205,10 +206,11 @@ impl XfdfDocument {
         Ok(report.document)
     }
 
-    /// 用默认（兼容）选项解析，并把解析过程中产生的诊断一起返回。
+    /// 用默认（兼容）选项解析，并把解析过程中产生的诊断信息一起返回。
     ///
-    /// 诊断不代表失败：文档里的数据都可以照常使用，诊断只是说明哪些地方被改写、忽略或者保留成了扩展。
-    /// 需要自定义选项（严格模式、资源上限、页码基数）时用 [`parse_with_options`](Self::parse_with_options)。
+    /// 诊断信息不代表失败。文档里的数据都照常使用。诊断信息只说明哪些地方被改写、忽略，
+    /// 或者保留成了扩展。需要自定义选项（严格模式、资源上限、
+    /// 页码基数）时用 [`parse_with_options`](Self::parse_with_options)。
     ///
     /// ```
     /// use pdfxml::{XfdfDocument, XfdfDiagnosticCode};
@@ -225,10 +227,11 @@ impl XfdfDocument {
         Self::parse_with_options(xml_str, &XfdfParseOptions::default())
     }
 
-    /// 按给定的选项解析，并把诊断一起返回。
+    /// 按给定的选项解析，并把诊断信息一起返回。
     ///
-    /// 严格模式下，遇到第一条警告级的诊断就返回 [`InvalidXfdfFormat`](PdfXmlError::InvalidXfdfFormat)，
-    /// 错误信息里有诊断类别、元素名和字节偏移。兼容模式下同样的输入会成功返回，诊断在 [`report.diagnostics`](XfdfParseReport::diagnostics) 里。
+    /// 严格模式下，遇到第一条警告级的诊断信息就返回 [`InvalidXfdfFormat`](PdfXmlError::InvalidXfdfFormat)。
+    /// 错误信息里有诊断信息的类别、元素名和字节偏移。兼容模式下同样的输入会成功返回，
+    /// 诊断信息在 [`report.diagnostics`](XfdfParseReport::diagnostics) 里。
     ///
     /// 输入只接受 UTF-8 字符串。XML 声明里写了别的编码会报错，需要调用方先转成 UTF-8。
     /// 不允许 DTD 和外部实体，库不会去访问任何外部地址。
@@ -282,7 +285,7 @@ impl XfdfDocument {
 
     /// 这份 XFDF 覆盖的页数：注释所在的最大的 `page` 加 1。没有任何注释时返回 `1`。
     ///
-    /// 这是从注释里推算出来的，**不是**原 PDF 的真实页数（XFDF 里没有这个信息）：
+    /// 页数是从注释里推算出来的，**不是**原 PDF 的真实页数。XFDF 里没有这个信息。
     /// 只有第 5 页有一条注释的 XFDF，这里返回 `6`。链接的目标页不计入。
     ///
     /// 导出到新 PDF 时就按这个页数建空白页，所以导出前要确认它和你的预期一致。
@@ -310,15 +313,17 @@ impl XfdfDocument {
             .map(|p| p.saturating_add(1))
             .unwrap_or(1)
     }
-    /// 把当前文档重新序列化成 XFDF 字符串。
+    /// 把这个文档写回 XFDF 字符串。
     ///
     /// 结果是带缩进的 UTF-8 文本，换行符固定为 `\n`。几条和输入可能不一样的地方：
     ///
     /// - 属性顺序、缩进和空白不保证和输入一致，不做逐字节往返。
     /// - 能在文档里找到父注释的弹窗会嵌到父注释里面（阅读器靠这种嵌套识别弹窗）；找不到的留在顶层。
     /// - 页内链接的 `Page` 一律按从 1 起算写出，见 [`LinkPageNumbering`]。
-    /// - [`unsupported_annotations`](Self::unsupported_annotations) 和 [`extensions`](Self::extensions) 里的原始 XML 原样写回。
-    /// - [`deleted_annotation_ids`](Self::deleted_annotation_ids) 不导出：输出的是普通 XFDF，不是增量命令格式。
+    /// - [`unsupported_annotations`](Self::unsupported_annotations) 和
+    ///   [`extensions`](Self::extensions) 里的原始 XML 原样写回。
+    /// - [`deleted_annotation_ids`](Self::deleted_annotation_ids) 不导出：输出的是普通 XFDF，
+    ///   不是增量命令格式。
     ///
     /// # 错误
     ///

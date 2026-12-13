@@ -60,9 +60,9 @@ pub(crate) fn number(value: impl Into<f64>) -> lopdf::Object {
     lopdf::Object::Real(shortest)
 }
 
-/// 负责 PDF 注释导入与导出的核心对象。
+/// 把注释写进 PDF、从 PDF 读出注释的类型。
 ///
-/// 它提供三类常见能力：
+/// 它能做三件事：
 /// - 从 PDF 中读取注释
 /// - 把 XFDF 注释导出到新的 PDF
 /// - 把 XFDF 注释合并到现有 PDF
@@ -117,7 +117,7 @@ pub struct SkippedAnnotation {
 /// [`PdfAnnotationExporter::load_annotations_from_pdf_with_report`] 的结果。
 #[derive(Debug, Clone)]
 pub struct PdfReadReport {
-    /// 读出来的注释，都在 [`annotations`](XfdfDocument::annotations) 里，页码已换算成从 0 开始。
+    /// 读出来的注释在 [`annotations`](XfdfDocument::annotations) 里。页码已经换算成从 0 开始。
     pub document: XfdfDocument,
     /// 没读进来的注释，按在 PDF 里出现的顺序排列。全部读进来时是空的。
     pub skipped: Vec<SkippedAnnotation>,
@@ -149,10 +149,10 @@ impl PdfAnnotationExporter {
         }
     }
 
-    /// 创建一个自定义页面大小的导出器，单位是 PDF 磅（1 磅 = 1/72 英寸，Letter 是 616 × 792）。
+    /// 创建一个自定义页面大小的导出器。单位是 PDF 磅：1 磅等于 1/72 英寸。Letter 是 616 × 792。
     ///
-    /// 和 [`new`](Self::new) 一样，只影响导出器新建的页面：导出到新 PDF 时的全部页面，
-    /// 以及合并时因为 XFDF 页码超出原 PDF 而补建的页面。原 PDF 已有的页面不会被缩放或改写。
+    /// 和 [`new`](Self::new) 一样，只影响导出器自己新建的页面。一种是导出到新 PDF 时的全部页面。
+    /// 另一种是合并时补建的页面：XFDF 的页码超出了原 PDF 的页数。原 PDF 已有的页面不会被缩放或改写。
     ///
     /// # 示例
     ///
@@ -205,8 +205,8 @@ impl PdfAnnotationExporter {
 
     /// 读 PDF 注释，同时返回被跳过的注释（页、类型、原因）。
     ///
-    /// 和 [`load_annotations_from_pdf`](Self::load_annotations_from_pdf) 读的是同一批数据，
-    /// 区别只是把跳过的条目交还给调用方，方便在界面上提示“有几条注释没有导入”。
+    /// 和 [`load_annotations_from_pdf`](Self::load_annotations_from_pdf) 读的是同一批数据。
+    /// 区别是把跳过的条目交给调用方。这样界面上能提示“有几条注释没有导入”。
     /// 表单控件（`Widget`）和不支持的类型（`FileAttachment`、`Redact` 等）都在 `skipped` 里。
     /// 这个方法不为跳过的注释写日志，怎么提示由调用方决定。
     ///

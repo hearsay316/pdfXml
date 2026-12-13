@@ -13,8 +13,8 @@ fn escape_pdf_literal_string(s: &str) -> String {
 
 /// 渲染前整理文本：统一换行符，并把制表符展开成空格。
 ///
-/// 注释正文可能来自不同工具，换行既可能是 `\n`、`\r\n` 或单独的 `\r`，
-/// 制表符在 PDF 文本里没有意义，展开成空格才能正常显示。
+/// 注释正文可能来自不同工具，换行既可能是 `\n`、`\r\n` 或单独的 `\r`。制表符在 PDF 文本里没有意义，
+/// 展开成空格才能正常显示。
 pub(in crate::pdf) fn normalize_ap_text(contents: &str) -> String {
     contents
         .replace("\r\n", "\n")

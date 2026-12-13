@@ -4,7 +4,7 @@ use super::*;
 
 /// 所有注释都会共用的基础字段。
 ///
-/// 可以把它理解成“注释的公共部分”。
+/// 它是注释的公共部分。
 ///
 /// 不管是文本注释、高亮、图章、线条还是 FreeText，
 /// 大多数都会共享这些信息：
@@ -14,8 +14,7 @@ use super::*;
 /// - 颜色是什么
 /// - 作者、时间、透明度这些元数据
 ///
-/// 后面的具体注释类型，基本都是：
-/// “先带上一个 `AnnotationBase`，再补自己专属的字段”。
+/// 每一种注释结构体都带一个 `AnnotationBase`，再补上自己的字段。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnnotationBase {
     /// 注释的唯一标识（XFDF `name`，PDF `/NM`）。
@@ -31,7 +30,7 @@ pub struct AnnotationBase {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rect: Option<Rect>,
 
-    /// 标题栏文字，通常是作者名（XFDF `title`，PDF `/T`）。
+    /// 标题栏文字，一般写作者名（XFDF `title`，PDF `/T`）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 
@@ -60,8 +59,18 @@ pub struct AnnotationBase {
     #[serde(default = "default_opacity")]
     pub opacity: f32,
 
-    /// 标志位，按位组合：1 invisible、2 hidden、4 print、8 nozoom、16 norotate、
-    /// 32 noview、64 readonly、128 locked、256 togglenoview、512 lockedcontents。
+    /// 标志位，按位组合，可以同时设几位。每一位的含义：
+    ///
+    /// - 1 `invisible`：不显示，也不响应操作
+    /// - 2 `hidden`：不显示、不打印，也不响应操作
+    /// - 4 `print`：打印页面时一起打印
+    /// - 8 `nozoom`：页面缩放时，注释不跟着缩放
+    /// - 16 `norotate`：页面旋转时，注释不跟着转
+    /// - 32 `noview`：屏幕上不显示，打印不受影响
+    /// - 64 `readonly`：显示，但不让用户操作
+    /// - 128 `locked`：不让用户删除，也不让改位置、大小这些属性
+    /// - 256 `togglenoview`：某些事件下把 `noview` 的意思反过来，比如鼠标移上去
+    /// - 512 `lockedcontents`：不让用户修改内容
     #[serde(default)]
     pub flags: u32,
 
@@ -82,10 +91,10 @@ pub struct AnnotationBase {
 
     /// 没有放进上面这些专门字段的属性和子元素：键是属性名，值是字符串。
     ///
-    /// 解析时，库里不认识的注释属性和未实现的子元素会原样放在这里（子元素的键形如 `_xml:0`），
-    /// 导出 XFDF 时再写回去，所以 XFDF 往返不丢。它们**不会**写进 PDF，
-    /// 可以先用 [`XfdfDocument::pdf_conversion_warnings`](crate::XfdfDocument::pdf_conversion_warnings) 查出来。
-    /// 从 PDF 读回的旋转、回复关系和状态也在这里，键分别是 `rotation`、`inreplyto`、
+    /// 解析时，库里不认识的注释属性放在这里，原样保存。未实现的子元素也放在这里，键形如 `_xml:0`。
+    /// 导出 XFDF 时再写回去，所以 XFDF 往返不丢。它们**不会**写进 PDF。
+    /// 导出前可以用 [`XfdfDocument::pdf_conversion_warnings`](crate::XfdfDocument::pdf_conversion_warnings)
+    /// 查出来。从 PDF 读回的旋转、回复关系和状态也在这里，键分别是 `rotation`、`inreplyto`、
     /// `replyType`、`state`、`statemodel`；富文本正文在 `contents-richtext` 下。
     ///
     /// 以 `_` 开头的少数键是库自己的内部标记，请不要依赖它们。

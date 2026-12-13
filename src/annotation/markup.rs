@@ -4,8 +4,7 @@ use super::*;
 
 /// 文本注释，也就是常见的小便签注释。
 ///
-/// 这是最常见的一类批注：
-/// 页面上通常显示成一个小图标，点开后能看到具体内容。
+/// 在页面上显示成一个小图标。点开图标，能看到注释的正文。
 ///
 /// 它在公共字段基础上，主要再补两类信息：
 /// - 是否默认展开 (`open`)
@@ -20,7 +19,8 @@ pub struct TextAnnotation {
     #[serde(default)]
     pub open: bool,
 
-    /// 图标类型：`Comment`、`Help`、`Insert`、`Key`、`NewParagraph`、`Note`、`Paragraph`，默认 `Note`（XFDF `icon`，PDF `/Name`）。
+    /// 图标类型：`Comment`、`Help`、`Insert`、`Key`、`NewParagraph`、`Note`、`Paragraph`，
+    /// 默认 `Note`（XFDF `icon`，PDF `/Name`）。
     #[serde(rename = "icon", default = "default_icon")]
     pub icon_type: String,
 }
@@ -31,8 +31,7 @@ fn default_icon() -> String {
 
 /// 高亮注释。
 ///
-/// 核心数据不是一个矩形，而是一组四边形（QuadPoints），
-/// 用来标出被高亮文字所在的区域。
+/// 核心数据不是矩形，是一组四边形。每个四边形框住一段被高亮的文字。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HighlightAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。
@@ -47,42 +46,42 @@ pub struct HighlightAnnotation {
 
 /// 下划线注释：在一段文字下面画线。
 ///
-/// 被标注的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
+/// 标出的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnderlineAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。
     #[serde(flatten)]
     pub base: AnnotationBase,
 
-    /// 被标注区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
+    /// 标出区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
     #[serde(rename = "coords", skip_serializing_if = "Option::is_none")]
     pub coords: Option<String>,
 }
 
 /// 删除线注释：在一段文字中间画一条线。
 ///
-/// 被标注的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
+/// 标出的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StrikeOutAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。
     #[serde(flatten)]
     pub base: AnnotationBase,
 
-    /// 被标注区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
+    /// 标出区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
     #[serde(rename = "coords", skip_serializing_if = "Option::is_none")]
     pub coords: Option<String>,
 }
 
 /// 波浪线注释：在一段文字下面画波浪线。
 ///
-/// 被标注的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
+/// 标出的区域和 [`HighlightAnnotation`] 一样，用一组四边形表示。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SquigglyAnnotation {
     /// 公共字段（页码、位置、作者等），见 [`AnnotationBase`]。
     #[serde(flatten)]
     pub base: AnnotationBase,
 
-    /// 被标注区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
+    /// 标出区域的顶点，格式和点序同 [`HighlightAnnotation::coords`]。
     #[serde(rename = "coords", skip_serializing_if = "Option::is_none")]
     pub coords: Option<String>,
 }
@@ -107,8 +106,7 @@ pub struct StampAnnotation {
 
 /// 弹出窗口注释。
 ///
-/// 它一般不是独立内容本体，而是挂在别的注释旁边的“弹出说明框”：
-/// 阅读器打开一条便签时显示的那个小窗口就是它。
+/// 弹窗一般挂在别的注释旁边，是它的“弹出说明框”。阅读器打开一条便签时显示的小窗口，就是弹窗。
 /// 导出 XFDF 时，能在文档里找到父注释（`parent_name` 等于对方的 `name`）的弹窗会嵌进父注释里。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PopupAnnotation {
