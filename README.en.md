@@ -91,8 +91,15 @@ The documents below are written in Chinese.
 - [Support list](ANNOTATION_SUPPORT.md)
 - [Interoperability with WebViewer](docs/webviewer.md)
 - [Upgrading](docs/upgrading.md)
+- [Developer guide](docs/develop.md)
 - [Samples and example programs](examples/README.md)
 - [API documentation](https://docs.rs/pdfxml)
+
+## Contributing
+
+To change the code or to publish a new release, read the developer guide. It is written in Chinese: [docs/develop.md](docs/develop.md).
+
+A few stages of the WebViewer work are still open. They are listed in the follow-up plan, also in Chinese: [docs/webviewer-plan.md](docs/webviewer-plan.md).
 
 ## Licence
 

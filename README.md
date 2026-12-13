@@ -91,9 +91,16 @@ pdfxml = "0.2.1"
 - [支持清单](ANNOTATION_SUPPORT.md)：每种注释支持到什么程度，哪些内容还不支持
 - [和 WebViewer 互通](docs/webviewer.md)：照着 WebViewer 的哪些规则做，哪里不一样
 - [升级与迁移](docs/upgrading.md)：每个版本改了什么，代码要怎么改
+- [开发指南](docs/develop.md)：怎么编译、怎么跑测试、怎么发版
 - [样例说明](examples/README.md)：仓库里的样例文件和示例程序
 - [API 文档](https://docs.rs/pdfxml)
 - [English](README.en.md)
+
+## 参与开发
+
+想改代码，或者想发一个新版本，看[开发指南](docs/develop.md)。它写了目录结构、怎么编和怎么测、改完要做哪些检查、怎么发版。
+
+和 WebViewer 互通还剩几个阶段没做。写在[后续计划](docs/webviewer-plan.md)里。
 
 ## 许可证
 
