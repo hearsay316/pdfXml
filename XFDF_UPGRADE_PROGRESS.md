@@ -1,5 +1,7 @@
 # XFDF 升级实施记录（第一、二批）
 
+这是历史记录，说的是当时的状况，不再更新。
+
 更新：2026-10-14
 
 状态：**第一批 XFDF 基础保真/诊断与 Link、Caret 已落地；第二批 Intent、FreeText Callout/Fringe 和 Border/Dash 已落地，整个升级方案尚未全部完成。**

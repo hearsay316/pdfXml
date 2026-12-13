@@ -5,11 +5,11 @@
 
 读完这份说明，你能知道每个样例是什么、适合试哪一件事，并且能自己转一遍。
 
-下面的命令都在仓库的根目录运行。还没有安装命令行工具的话，先看根目录的 `README.md`。
+下面的命令都在仓库的根目录运行。还没有安装命令行工具的话，先看[快速上手](../docs/quickstart.md)。
 
 ## 小样例
 
-这四份文件都很小，可以用文本编辑器直接打开。
+这些文件都很小，可以用文本编辑器直接打开。
 
 XFDF 是一种用 XML 写的文件，后缀是 `.xfdf`。它把一份 PDF 的注释单独存下来。
 
@@ -19,6 +19,7 @@ XFDF 是一种用 XML 写的文件，后缀是 `.xfdf`。它把一份 PDF 的注
 | `sample.xfdf` | 12 条，常见类型各一条：便签、高亮、下划线、删除线、自由文本、方框、圆、直线、图章、多边形、墨迹、弹窗 |
 | `advanced-annotations.xfdf` | 7 条：自由文本 2 条，方框、圆、直线、多边形、折线各 1 条 |
 | `interactive.xfdf` | 4 条：链接 2 条、插入符 2 条 |
+| `skipped-annotations.pdf` | 两页的 PDF，里面有 4 条注释。一条便签读得出来。另外 3 条读不出来：一条涂黑、一个表单控件、一个填充色写坏的圆 |
 
 ## 示例程序
 
@@ -40,7 +41,7 @@ cargo run --example xfdf_to_pdf
 
 ```text
 读到 12 条注释
-生成了 D:\code2026\pdfXml\target\pdfxml-example-sample.pdf
+生成了 …/target/pdfxml-example-sample.pdf
 ```
 
 第二行是生成文件的完整路径。你的机器上，仓库所在的位置不一样，路径也不一样。
@@ -81,15 +82,17 @@ cargo run --example xfdf_to_pdf
 
 ### 用这些样例试三件事
 
+下面的命令直接写 `pdfxml`。没有安装命令行工具的话，把每条命令开头的 `pdfxml` 换成 `cargo run -p pdfxml-cli --`。
+
 ```bash
 # 从带注释的 PDF 里读出注释，写成 XFDF
-cargo run -p pdfxml-cli -- --from-pdf -i examples/samples/cnki-paper-annotated.pdf -o exported.xfdf
+pdfxml --from-pdf -i examples/samples/cnki-paper-annotated.pdf -o exported.xfdf
 
 # 把 XFDF 里的注释合并进一份已有的 PDF。原文件不变，结果写成新文件
-cargo run -p pdfxml-cli -- -i examples/samples/cnki-paper-annotations.xml -t examples/samples/cnki-paper.pdf -o merged.pdf
+pdfxml -i examples/samples/cnki-paper-annotations.xml -t examples/samples/cnki-paper.pdf -o merged.pdf
 
 # 读一份内部损坏的 PDF：会报错，不会生成文件
-cargo run -p pdfxml-cli -- --from-pdf -i examples/samples/word-report-damaged.pdf -o never-created.xfdf
+pdfxml --from-pdf -i examples/samples/word-report-damaged.pdf -o never-created.xfdf  # 预期失败
 ```
 
 前两条命令各在仓库的根目录生成一个文件：`exported.xfdf` 和 `merged.pdf`。它们是用来看结果的，看完可以删掉。
@@ -98,7 +101,7 @@ cargo run -p pdfxml-cli -- --from-pdf -i examples/samples/word-report-damaged.pd
 
 2026-12-13 以前，这些文件直接放在 `examples/` 下，名字是下载时留下的。旧文档和旧的提交记录用的还是左边的名字。
 
-| 旧名字 | 现在的名字 |
+| 旧名字 | 新名字 |
 |---|---|
 | `mwnodbDo.pdf` | `samples/cnki-paper.pdf` |
 | `cc.xml` | `samples/cnki-paper-annotations.xml` |
