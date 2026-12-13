@@ -28,14 +28,13 @@ pub fn run(args: &Args) -> Result<()> {
 }
 
 // `--verbose` 打开时，日志会更详细，适合排查问题。不打开时，默认只输出比较简洁的信息。
+//
+// 没设 `RUST_LOG` 时用下面的默认值，设了就按它来。默认值里把 lopdf（读 PDF 的库）的日志关掉：
+// 读不了的 PDF，pdfxml 会用中文报错，lopdf 那十几行英文日志只会把报错挤到上面去。
+// 要看的时候用 `RUST_LOG=lopdf=debug`，或者 `-v`。
 fn init_logging(verbose: bool) {
-    let level = if verbose {
-        log::LevelFilter::Debug
-    } else {
-        log::LevelFilter::Info
-    };
-    env_logger::Builder::from_default_env()
-        .filter_level(level)
+    let default_filter = if verbose { "debug" } else { "info,lopdf=off" };
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(default_filter))
         .init();
 }
 
@@ -118,6 +117,7 @@ fn pdf_to_xfdf(input_path: &Path, output_path: &Path) -> Result<()> {
 }
 
 // 相对路径先按当前目录找，找不到再按上一级目录找。
+// 所以在仓库的 cli/ 目录里运行，也能直接写 examples/sample.xfdf。这条规则写在命令行手册里。
 fn resolve_existing_path(path: &Path) -> Option<PathBuf> {
     if path.exists() {
         return Some(path.to_path_buf());

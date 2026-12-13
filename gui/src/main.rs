@@ -12,8 +12,9 @@ use state::PdfXmlGuiApp;
 use std::io::Write;
 
 fn init_logging() {
-    let mut builder = env_logger::Builder::from_default_env();
-    builder.filter_level(log::LevelFilter::Info);
+    // 没设 `RUST_LOG` 时打到 info 级，设了就按它来。
+    let mut builder =
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
 
     // 日志写进系统临时目录；写不进去时改写到标准错误输出。
     let log_path = std::env::temp_dir().join("pdfxml-gui.log");

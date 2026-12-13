@@ -25,6 +25,10 @@ log = "0.4"
 env_logger = "0.11"
 windows-sys = { version = "0.101", features = ["Win32_System_Console"] }
 
+[dev-dependencies]
+# 集成测试把程序跑起来，输出写进临时目录
+tempfile = "3"
+
 [[bin]]
 name = "pdfxml"
 path = "src/main.rs"
