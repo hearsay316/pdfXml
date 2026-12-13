@@ -161,13 +161,12 @@ pub(super) fn attrs_to_string(attrs: &[(String, String)]) -> String {
         .collect::<String>()
 }
 
-/// `nested_popup`：由 [`to_xfdf_string`](XfdfDocument::to_xfdf_string) 决定嵌进来的弹窗。
-pub(super) fn annotation_to_xfdf_element(
+// 每种注释的写法：标签名、属性和正文。正文就是公共字段里的 contents。
+fn annotation_attributes(
     annotation: &Annotation,
-    nested: Option<&Annotation>,
-) -> Result<String> {
+) -> (&'static str, Vec<(String, String)>, Option<String>) {
     let annotation_type = annotation.annotation_type().to_ascii_lowercase();
-    let (tag, attrs, contents) = match annotation {
+    match annotation {
         Annotation::Text(text) => {
             let mut attrs = Vec::new();
             push_base_attrs(&mut attrs, &text.base, &annotation_type);
@@ -179,38 +178,10 @@ pub(super) fn annotation_to_xfdf_element(
             }
             ("text", attrs, text.base.contents.clone())
         }
-        Annotation::Highlight(highlight) => {
-            let mut attrs = Vec::new();
-            push_base_attrs(&mut attrs, &highlight.base, &annotation_type);
-            if let Some(coords) = &highlight.coords {
-                attrs.push(("coords".to_string(), coords.clone()));
-            }
-            ("highlight", attrs, highlight.base.contents.clone())
-        }
-        Annotation::Underline(underline) => {
-            let mut attrs = Vec::new();
-            push_base_attrs(&mut attrs, &underline.base, &annotation_type);
-            if let Some(coords) = &underline.coords {
-                attrs.push(("coords".to_string(), coords.clone()));
-            }
-            ("underline", attrs, underline.base.contents.clone())
-        }
-        Annotation::StrikeOut(strikeout) => {
-            let mut attrs = Vec::new();
-            push_base_attrs(&mut attrs, &strikeout.base, &annotation_type);
-            if let Some(coords) = &strikeout.coords {
-                attrs.push(("coords".to_string(), coords.clone()));
-            }
-            ("strikeout", attrs, strikeout.base.contents.clone())
-        }
-        Annotation::Squiggly(squiggly) => {
-            let mut attrs = Vec::new();
-            push_base_attrs(&mut attrs, &squiggly.base, &annotation_type);
-            if let Some(coords) = &squiggly.coords {
-                attrs.push(("coords".to_string(), coords.clone()));
-            }
-            ("squiggly", attrs, squiggly.base.contents.clone())
-        }
+        Annotation::Highlight(markup) => markup_element("highlight", &markup.base, &markup.coords),
+        Annotation::Underline(markup) => markup_element("underline", &markup.base, &markup.coords),
+        Annotation::StrikeOut(markup) => markup_element("strikeout", &markup.base, &markup.coords),
+        Annotation::Squiggly(markup) => markup_element("squiggly", &markup.base, &markup.coords),
         Annotation::FreeText(freetext) => {
             let mut attrs = Vec::new();
             push_base_attrs(&mut attrs, &freetext.base, &annotation_type);
@@ -374,8 +345,31 @@ pub(super) fn annotation_to_xfdf_element(
             }
             ("popup", attrs, popup.base.contents.clone())
         }
-    };
+    }
+}
 
+// 四种标记（高亮、下划线、删除线、波浪线）的写法相同：公共属性，再加上 coords。
+fn markup_element(
+    tag: &'static str,
+    base: &AnnotationBase,
+    coords: &Option<String>,
+) -> (&'static str, Vec<(String, String)>, Option<String>) {
+    let mut attrs = Vec::new();
+    push_base_attrs(&mut attrs, base, tag);
+    if let Some(coords) = coords {
+        attrs.push(("coords".to_string(), coords.clone()));
+    }
+    (tag, attrs, base.contents.clone())
+}
+
+// 一条注释写成 XFDF 元素，带 4 个空格的缩进。子元素的顺序是：正文、富文本、这种注释自己的子元素、
+// 嵌在里面的弹窗、没有映射到模型的子元素。
+// `nested` 是嵌进来的弹窗，由 [`to_xfdf_string`](XfdfDocument::to_xfdf_string) 决定。
+pub(super) fn annotation_to_xfdf_element(
+    annotation: &Annotation,
+    nested: Option<&Annotation>,
+) -> Result<String> {
+    let (tag, attrs, contents) = annotation_attributes(annotation);
     let mut children = String::new();
     if let Some(contents) = contents {
         children.push_str(&format!(
@@ -384,6 +378,7 @@ pub(super) fn annotation_to_xfdf_element(
         ));
     }
     if let Some(rich) = annotation.base().extra.get("contents-richtext") {
+        // 富文本能读成 XML 时原样写；读不成（比如标签没闭合）时放进 CDATA，保证写出去的文件读得回来
         let wrapped = format!("<fragment>{rich}</fragment>");
         let payload = if parser::check_xml(&wrapped, &XfdfParseOptions::default()).is_ok() {
             rich.clone()
@@ -394,6 +389,34 @@ pub(super) fn annotation_to_xfdf_element(
             "      <contents-richtext>{payload}</contents-richtext>\n"
         ));
     }
+    children.push_str(&own_children(annotation)?);
+    if let Some(Annotation::Popup(popup)) = nested {
+        children.push_str(&nested_popup(popup));
+    }
+    // `extra` 里以 `_xml:` 开头的键是原样保留的子元素，按字典序写回去
+    let mut extra = annotation
+        .base()
+        .extra
+        .iter()
+        .filter(|(k, _)| k.starts_with("_xml:"))
+        .collect::<Vec<_>>();
+    extra.sort_by(|a, b| a.0.cmp(b.0));
+    for (_, raw) in extra {
+        children.push_str("      ");
+        children.push_str(raw);
+        children.push('\n');
+    }
+    let attrs = attrs_to_string(&attrs);
+    if children.is_empty() {
+        Ok(format!("    <{tag}{attrs}/>\n"))
+    } else {
+        Ok(format!("    <{tag}{attrs}>\n{children}    </{tag}>\n"))
+    }
+}
+
+// 这种注释自己的子元素：自由文本的默认样式、图章的图片、墨迹的笔画、多边形的顶点、链接的目标。
+fn own_children(annotation: &Annotation) -> Result<String> {
+    let mut children = String::new();
     match annotation {
         Annotation::FreeText(text) => {
             for (tag, value) in [
@@ -445,27 +468,7 @@ pub(super) fn annotation_to_xfdf_element(
         }
         _ => {}
     }
-    if let Some(Annotation::Popup(popup)) = nested {
-        children.push_str(&nested_popup(popup));
-    }
-    let mut extra = annotation
-        .base()
-        .extra
-        .iter()
-        .filter(|(k, _)| k.starts_with("_xml:"))
-        .collect::<Vec<_>>();
-    extra.sort_by(|a, b| a.0.cmp(b.0));
-    for (_, raw) in extra {
-        children.push_str("      ");
-        children.push_str(raw);
-        children.push('\n');
-    }
-    let attrs = attrs_to_string(&attrs);
-    if children.is_empty() {
-        Ok(format!("    <{tag}{attrs}/>\n"))
-    } else {
-        Ok(format!("    <{tag}{attrs}>\n{children}    </{tag}>\n"))
-    }
+    Ok(children)
 }
 
 /// 链接目标的写法。动作必须包在 `<OnActivation><Action Trigger="U">` 里，
