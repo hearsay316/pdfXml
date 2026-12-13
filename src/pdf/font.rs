@@ -8,6 +8,7 @@
 
 use super::*;
 use std::sync::OnceLock;
+use ttf_parser::Face;
 
 pub(in crate::pdf) fn normalize_base_font_name(font_resource: &str) -> String {
     // 有些名字是缩写。
@@ -34,7 +35,7 @@ pub(in crate::pdf) fn normalize_base_font_name(font_resource: &str) -> String {
 }
 
 /// 一份读进内存的中文字体。
-pub(in crate::pdf) struct ChineseFont {
+struct ChineseFont {
     path: PathBuf,
     bytes: Vec<u8>,
     /// 在集合字体（`.ttc`、`.otc`）里是第几个字库。单个字体的文件是 0。

@@ -73,7 +73,7 @@ impl PdfAnnotationExporter {
     //
     // 返回 `Ok(None)` 表示类型不支持（没有 `/Subtype` 的对象也算），返回错误表示字段有问题，
     // 这条注释读不了。两种情况都会被调用方记进 skipped。
-    pub(in crate::pdf) fn annotation_from_pdf_dict(
+    fn annotation_from_pdf_dict(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
         page: usize,
@@ -263,7 +263,7 @@ impl PdfAnnotationExporter {
         Ok(annotation)
     }
 
-    pub(in crate::pdf) fn polygon_from_pdf(
+    fn polygon_from_pdf(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
         base: AnnotationBase,

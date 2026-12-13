@@ -5,7 +5,7 @@ use super::shapes::background_commands;
 use super::*;
 
 // 转义 PDF 字面量字符串里的反斜杠和圆括号。
-pub(in crate::pdf) fn escape_pdf_literal_string(s: &str) -> String {
+fn escape_pdf_literal_string(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('(', "\\(")
         .replace(')', "\\)")

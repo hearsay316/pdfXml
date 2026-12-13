@@ -4,9 +4,11 @@
 // 模块名 image 和 crate image 同名，显式导入一次，免得被同名模块遮住
 use super::*;
 use ::image;
+use ::image::GenericImageView;
+use base64::Engine;
 
 impl PdfAnnotationExporter {
-    pub(in crate::pdf) fn decode_stamp_image_data(image_data: &str) -> Result<Vec<u8>> {
+    fn decode_stamp_image_data(image_data: &str) -> Result<Vec<u8>> {
         // stamp 里的图片通常是 data URL/base64，这里先把它还原成原始字节。
         let encoded = image_data
             .split(",")

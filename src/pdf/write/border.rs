@@ -68,7 +68,7 @@ impl PdfAnnotationExporter {
     }
 
     // 实际生效的边框样式：没写样式时，有虚线参数就按虚线，否则按实线。
-    pub(in crate::pdf) fn effective_border_style(base: &AnnotationBase) -> BorderStyle {
+    fn effective_border_style(base: &AnnotationBase) -> BorderStyle {
         base.border_style.unwrap_or_else(|| {
             if base.dashes.is_some() {
                 BorderStyle::Dashed

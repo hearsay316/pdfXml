@@ -1,6 +1,9 @@
 //! 图章里的图片：从注释字典或者外观流里找到图片对象，转成 base64 的数据地址。
 
 use super::*;
+use ::image::{DynamicImage, ImageFormat, RgbaImage};
+use base64::Engine;
+use std::io::Cursor;
 
 impl PdfAnnotationExporter {
     // 从图章注释的外观里把图片找出来，转回 XFDF 用的 data URL。
@@ -29,7 +32,7 @@ impl PdfAnnotationExporter {
 
     // 在外观流（Form XObject）的资源里找图片。优先用名为 `Im0` 的那个（写 PDF 时用的就是这个名字）；
     // 否则要恰好只有一张图片才用它，有多张时不替调用方挑。
-    pub(in crate::pdf) fn stamp_image_data_from_ap_stream(
+    fn stamp_image_data_from_ap_stream(
         document: &lopdf::Document,
         ap_obj: &lopdf::Object,
     ) -> Result<Option<String>> {
@@ -100,7 +103,7 @@ impl PdfAnnotationExporter {
 
     // 把图像 XObject 重新编码成 PNG，写成 data URL。只支持 8 位 RGB 的图片，透明通道只认 8 位灰度的 `/SMask`；
     // 其他格式（灰度、CMYK、16 位、带索引色……）直接跳过。
-    pub(in crate::pdf) fn image_data_url_from_xobject(
+    fn image_data_url_from_xobject(
         document: &lopdf::Document,
         image_obj: &lopdf::Object,
     ) -> Result<Option<String>> {
@@ -207,7 +210,7 @@ impl PdfAnnotationExporter {
     }
 
     // 读出 `/SMask` 透明通道每个像素的 alpha 值。只认和图片同尺寸的 8 位灰度图，对不上时返回 `None`。
-    pub(in crate::pdf) fn decode_smask_alpha(
+    fn decode_smask_alpha(
         document: &lopdf::Document,
         smask_obj: &lopdf::Object,
         expected_width: u32,

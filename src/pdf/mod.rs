@@ -1,48 +1,24 @@
-//! 这个文件是“真正处理 PDF 的地方”。
+//! 在注释的模型和 PDF 之间转换：把注释写进 PDF，或者从 PDF 里把注释读出来。
 //!
-//! 如果把整个项目想成一条流水线，可以这样理解：
-//! - `annotation.rs` 定义“注释长什么样”
-//! - `xfdf.rs` 负责“把 XFDF/XML 读进来，或再写回去”
-//! - `pdf.rs` 负责“把这些注释真正写进 PDF，或者从 PDF 里读出来”
+//! 对外的入口是 [`PdfAnnotationExporter`]。内部按方向分：
 //!
-//! 所以，这个文件做的事情很直接：
-//! 1. 把 Rust 里的注释对象写进 PDF
-//! 2. 从 PDF 里把注释重新读出来
-//! 3. 为一部分注释生成外观流（AP）
+//! - `write`：模型写成 PDF 的注释字典；`appearance`：给注释配上的外观，也就是 pdfxml 自己画的那张图
+//! - `read`：把 PDF 里的注释读成模型
+//! - `page`、`export`：页面和页面树；新建 PDF、追加到已有 PDF 两条流程
+//! - `da`、`text`、`color`、`font`：默认外观串、文字编码、颜色、字体
 //!
-//! 这里的“外观流”可以简单理解成：
-//! “不仅告诉 PDF 这是什么注释，还把它该怎么显示也直接画好。”
-//!
-//! 这样做的好处是：
-//! - 不同 PDF 阅读器显示更稳定
-//! - 降低“注释数据写进去了，但看起来没显示”的概率
-//! - FreeText、图形注释在很多场景下更接近标注软件原始效果
-//!
-//! 如果你是第一次看这个文件，建议按下面顺序读：
-//! 1. 先看前面的字符串、颜色、字体这些小工具函数
-//! 2. 再看 FreeText 和图形注释的 AP 外观流生成逻辑
-//! 3. 再看“从 PDF 读取注释”的逻辑
-//! 4. 最后看“导出到新 PDF / 合并到现有 PDF”的主流程
-//!
-//! 如果你只是想会用，而不是研究实现，重点关注这些公开入口：
-//! - [`PdfAnnotationExporter::load_annotations_from_pdf`]
-//! - [`PdfAnnotationExporter::export_to_new_pdf`]
-//! - [`PdfAnnotationExporter::export_to_existing_pdf`]
+//! PDF 的输出是确定的：同样的输入，每次生成的文件逐字节相同。改这里的代码前后，
+//! 用 `tools/output_baseline.py` 比对输出有没有变。
 
+// 注释模型、错误类型和 XFDF 文档是每个子模块都要用的，在这里导进来，子模块用 use super::* 就能拿到。
 use crate::annotation::*;
 use crate::error::{PdfXmlError, Result};
 use crate::xfdf::XfdfDocument;
-use base64::Engine;
-use image::{DynamicImage, GenericImageView, ImageFormat, RgbaImage};
 use log::{debug, info, warn};
 use lopdf;
-use once_cell::sync::Lazy;
-use regex::Regex;
 use std::collections::{hash_map::Entry, HashMap};
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use ttf_parser::{Face, OutlineBuilder};
 
 mod appearance;
 mod color;
@@ -53,7 +29,7 @@ mod page;
 mod read;
 mod text;
 mod write;
-// 各个子模块都要用的类型，在这里导进来，它们用 use super::* 就能拿到
+// 各个子模块之间要互相用的函数和类型，在这里导进来，子模块用 use super::* 就能拿到
 use appearance::FreeTextRenderSpec;
 use color::{color_close, color_hex};
 use da::{
@@ -65,17 +41,14 @@ use font::normalize_base_font_name;
 use read::reader;
 use text::{contains_chinese, decode_pdf_text_bytes, pdf_text_string};
 
-// 把文本写成 PDF 字符串对象：纯 ASCII 用字面量字符串（括在圆括号里），
-// 含其他字符时转成带 BOM 的 UTF-16BE 十六进制串，中文这类内容只有这样才不会被读错。
 // 把一句说明做成“PDF 处理”这一类的错误。
 fn processing(message: impl Into<String>) -> PdfXmlError {
     PdfXmlError::PdfProcessing(message.into())
 }
 
-// 把坐标、线宽、颜色分量这样的数写成 PDF 里的数字对象。
-// 写法和 0.2.x 相同，`lopdf` 升级以后输出里的数字不用变：
-// - 先按单精度取整，大约 7 位有效数字。计算带来的浮点误差不会写进文件。
-// - 再用最短的十进制写法：`0.65` 不会写成 `0.6499999761581421`。
+// 把坐标、线宽、颜色分量这样的数写成 PDF 里的数字对象。写法和 0.2.x 相同，`lopdf` 升级以后输出里的数字不用变：
+// - 先按单精度取整，大约 7 位有效数字。计算带来的浮点误差不会写进文件；
+// - 再用最短的十进制写法：`0.65` 不会写成 `0.6499999761581421`；
 // - 整数写成整数（`40`），其余写成实数（`0.65`）。
 pub(crate) fn number(value: impl Into<f64>) -> lopdf::Object {
     let rounded = value.into() as f32;

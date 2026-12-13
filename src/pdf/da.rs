@@ -4,30 +4,32 @@
 //! 默认样式串是 WebViewer 加的一项，写法像 CSS，比如 `font: Helvetica 12pt; color: #ff0000;`。
 
 use super::*;
+use once_cell::sync::Lazy;
+use regex::Regex;
 
 // 正则表达式缓存 - 避免每次调用都重新编译
-pub(in crate::pdf) static FONT_PATTERN: Lazy<Regex> =
+static FONT_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"/[A-Za-z][A-Za-z0-9_-]*\s+\d+(\.\d+)?\s*Tf").unwrap());
 
-pub(in crate::pdf) static FILL_COLOR_PATTERN: Lazy<Regex> =
+static FILL_COLOR_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?:\d*\.?\d+\s+){2}\d*\.?\d+\s+rg").unwrap());
 
-pub(in crate::pdf) static STROKE_COLOR_PATTERN: Lazy<Regex> =
+static STROKE_COLOR_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?:\d*\.?\d+\s+){2}\d*\.?\d+\s+RG").unwrap());
 
-pub(in crate::pdf) static FILL_COLOR_CAPTURE: Lazy<Regex> =
+static FILL_COLOR_CAPTURE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg").unwrap());
 
-pub(in crate::pdf) static STROKE_COLOR_CAPTURE: Lazy<Regex> =
+static STROKE_COLOR_CAPTURE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+RG").unwrap());
 
-pub(in crate::pdf) static ANY_COLOR_PATTERN: Lazy<Regex> =
+static ANY_COLOR_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+r[gG]").unwrap());
 
-pub(in crate::pdf) static FONT_SIZE_PATTERN: Lazy<Regex> =
+static FONT_SIZE_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"/[A-Za-z][A-Za-z0-9_-]*\s+(\d+(?:\.\d+)?)\s*Tf").unwrap());
 
-pub(in crate::pdf) static FONT_NAME_PATTERN: Lazy<Regex> =
+static FONT_NAME_PATTERN: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"/([^\s/]+)\s+\d+(?:\.\d+)?\s*Tf").unwrap());
 
 // 把默认外观串（DA）里的字体换成 `new_font`，字号保留。
@@ -89,7 +91,7 @@ pub(in crate::pdf) fn apply_text_color_to_da(da: &str, text_color: Option<&str>)
 }
 
 // 从正则的三个捕获组里取出颜色分量，有一个不是数字就返回 `None`。
-pub(in crate::pdf) fn parse_da_color_captures(caps: &regex::Captures) -> Option<(f32, f32, f32)> {
+fn parse_da_color_captures(caps: &regex::Captures) -> Option<(f32, f32, f32)> {
     Some((
         caps.get(1)?.as_str().parse().ok()?,
         caps.get(2)?.as_str().parse().ok()?,

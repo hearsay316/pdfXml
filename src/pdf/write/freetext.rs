@@ -41,7 +41,7 @@ impl PdfAnnotationExporter {
     }
 
     /// 写进 PDF `/DA` 的字符串：输入的默认外观串原样保留（包括颜色算子），只有中日韩文字才换字体。
-    pub(in crate::pdf) fn freetext_base_da(
+    fn freetext_base_da(
         annotation: &FreeTextAnnotation,
         is_cjk: bool,
     ) -> String {
@@ -67,7 +67,7 @@ impl PdfAnnotationExporter {
     /// `/DA` 里的 `rg` 是边框色，不能再借它传文字色，所以：
     /// - 默认样式里没有文字色、按上面的顺序回退也得不到它时，补进 `/DS`（Acrobat 也认 `color:`）；
     /// - 默认样式里有、但和 `text_color` 不一致时，只能用 `/TextColor` 压过去。
-    pub(in crate::pdf) fn build_freetext_ds(
+    fn build_freetext_ds(
         annotation: &FreeTextAnnotation,
         da: &str,
     ) -> (Option<String>, Option<Color>) {
@@ -105,7 +105,7 @@ impl PdfAnnotationExporter {
     /// （只有同时给了填充色 `color` 时它把填充色当边框色，和底色同色，看不出来）。
     /// 引出线例外：没有边框色的引出线看不见，所以按文字色 → 填充色 → 黑色取一个，
     /// 并写进 `/DA`，让 WebViewer 读到的边框色和外观流里画的一致。
-    pub(in crate::pdf) fn freetext_border(
+    fn freetext_border(
         annotation: &FreeTextAnnotation,
         base_da: &str,
         spec: Option<&FreeTextRenderSpec>,
@@ -128,7 +128,7 @@ impl PdfAnnotationExporter {
 
     /// FreeText 的背景色，也就是 XFDF 的 `color`（PDF 的 `/C`）。
     /// WebViewer 导入 XFDF 时把它铺满文本框，再在上面画边框和文字。
-    pub(in crate::pdf) fn freetext_background(
+    fn freetext_background(
         annotation: &FreeTextAnnotation,
     ) -> Option<(f32, f32, f32)> {
         annotation
@@ -144,7 +144,7 @@ impl PdfAnnotationExporter {
     ///
     /// 中日韩文字配一个 STSong-Light 的 Type0 字体，编码是 UniGB-UCS2-H，能表示 UTF-16 写的 `/Contents`；
     /// 其他文字按标准 14 款字体声明，不嵌入字体文件。
-    pub(in crate::pdf) fn build_freetext_dr(da: &str, is_cjk: bool) -> lopdf::Dictionary {
+    fn build_freetext_dr(da: &str, is_cjk: bool) -> lopdf::Dictionary {
         let resource_name =
             parse_font_resource_name_from_da(da).unwrap_or_else(|| "Helvetica".to_string());
         let mut fonts = lopdf::Dictionary::new();
@@ -223,7 +223,7 @@ impl PdfAnnotationExporter {
     /// 有的阅读器（比如 WPS）从 `/RC` 里读 FreeText 的编辑内容，片段没写字号就会把这一段弄丢，
     /// 编辑器里显示字号 0.0、什么都画不出来。所以字号一定要写出来：
     /// 先看 `defaultstyle`，再看默认外观串，都没有时是 12。
-    pub(in crate::pdf) fn build_freetext_rich_text_style(
+    fn build_freetext_rich_text_style(
         annotation: &FreeTextAnnotation,
     ) -> String {
         let mut style = String::new();
@@ -294,7 +294,7 @@ impl PdfAnnotationExporter {
     ///
     /// XFDF 里带了富文本（`contents-richtext`）就原样使用；否则用纯文本正文生成，每行一个 `<p>`。
     /// 没有正文也没有富文本时返回 `None`。
-    pub(in crate::pdf) fn build_freetext_rich_text(
+    fn build_freetext_rich_text(
         annotation: &FreeTextAnnotation,
     ) -> Option<String> {
         if let Some(rich) = annotation.base.extra.get("contents-richtext") {
@@ -465,7 +465,7 @@ impl PdfAnnotationExporter {
 
 impl PdfAnnotationExporter {
     /// FreeText 外观的范围：规范化后的矩形，和扣掉内边距之后的文字区域。
-    pub(in crate::pdf) fn freetext_text_area(annotation: &FreeTextAnnotation) -> (Rect, Rect) {
+    fn freetext_text_area(annotation: &FreeTextAnnotation) -> (Rect, Rect) {
         let rect = annotation.base.rect.clone().unwrap_or(Rect {
             left: 100.0,
             bottom: 700.0,
@@ -493,14 +493,14 @@ impl PdfAnnotationExporter {
     }
 
     /// 内边距不比矩形大，还留着能放文字的区域。
-    pub(in crate::pdf) fn freetext_has_text_area(annotation: &FreeTextAnnotation) -> bool {
+    fn freetext_has_text_area(annotation: &FreeTextAnnotation) -> bool {
         let (_, text_rect) = Self::freetext_text_area(annotation);
         text_rect.right > text_rect.left && text_rect.top > text_rect.bottom
     }
 
     /// `stroke` 是边框和引出线的颜色，由 `freetext_border` 决定；`None` 表示没有边框色。
     /// `background` 是铺满文本框的底色（XFDF 的 `color`）；`None` 表示没有底色。
-    pub(in crate::pdf) fn build_freetext_appearance(
+    fn build_freetext_appearance(
         document: &mut lopdf::Document,
         dict: &mut lopdf::Dictionary,
         annotation: &FreeTextAnnotation,

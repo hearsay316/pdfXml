@@ -5,17 +5,18 @@ use super::font::chinese_face;
 use super::shapes::background_commands;
 use super::text::normalize_ap_text;
 use super::*;
+use ttf_parser::OutlineBuilder;
 
 // 这个结构体是给 ttf-parser 用的“画笔”。
 // 字体库告诉我们：一个字形要 move_to / line_to / curve_to 到哪里，
 // 我们就在这里把这些动作翻译成 PDF path 命令。
-pub(in crate::pdf) struct GlyphPathBuilder {
-    pub(in crate::pdf) path: String,
-    pub(in crate::pdf) current_x: f32,
-    pub(in crate::pdf) current_y: f32,
-    pub(in crate::pdf) start_x: f32,
-    pub(in crate::pdf) start_y: f32,
-    pub(in crate::pdf) has_current_point: bool,
+struct GlyphPathBuilder {
+    path: String,
+    current_x: f32,
+    current_y: f32,
+    start_x: f32,
+    start_y: f32,
+    has_current_point: bool,
 }
 
 // ttf-parser 回调字形轮廓时用的“画笔”：直线写成 `l`，三次曲线写成 `c`。

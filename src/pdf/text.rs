@@ -24,7 +24,7 @@ pub(in crate::pdf) fn contains_chinese(s: &str) -> bool {
     })
 }
 
-pub(in crate::pdf) fn to_utf16be(s: &str) -> Vec<u8> {
+fn to_utf16be(s: &str) -> Vec<u8> {
     // PDF 里如果直接写中文，常常需要转成 UTF-16BE。
     // 可以简单理解成：把字符串变成 PDF 更容易正确识别的字节格式。
     let mut result = Vec::with_capacity(s.len() * 2 + 2);
@@ -38,7 +38,7 @@ pub(in crate::pdf) fn to_utf16be(s: &str) -> Vec<u8> {
 }
 
 /// PDFDocEncoding 的单个码位（PDF 32000-1 表 D.2）。没有定义的码位按 U+FFFD 处理。
-pub(in crate::pdf) fn pdf_doc_encoding_char(byte: u8) -> char {
+fn pdf_doc_encoding_char(byte: u8) -> char {
     match byte {
         0x00..=0x17 | 0x20..=0x7F => byte as char,
         0x18 => '\u{02D8}',

@@ -17,7 +17,7 @@ impl PdfAnnotationExporter {
     // 这里专门负责“公共字段”。
     // 也就是说，只要大多数注释都会有的字段，
     // 比如位置、名字、内容、颜色、日期，就统一在这里写进 PDF。
-    pub(in crate::pdf) fn set_common_annotation_fields(
+    fn set_common_annotation_fields(
         dict: &mut lopdf::Dictionary,
         base: &AnnotationBase,
     ) {
@@ -452,7 +452,7 @@ impl PdfAnnotationExporter {
     }
 
     /// 把十六进制填充色写成 PDF 的 `/IC`；颜色无效或没给时不写。
-    pub(in crate::pdf) fn set_interior_color(dict: &mut lopdf::Dictionary, color: Option<&str>) {
+    fn set_interior_color(dict: &mut lopdf::Dictionary, color: Option<&str>) {
         if let Some(color) = color.and_then(Color::from_hex) {
             dict.set(
                 "IC",

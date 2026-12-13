@@ -60,7 +60,7 @@ impl PdfAnnotationExporter {
 
     // 读链接目的地。字符串或名称是命名目的地；数组是 `[页面引用 模式 参数…]`，
     // 其中的页码就是这个页面在页面树里的序号（从 0 起）。
-    pub(in crate::pdf) fn read_link_destination(
+    fn read_link_destination(
         document: &lopdf::Document,
         object: &lopdf::Object,
     ) -> Result<LinkTarget> {
