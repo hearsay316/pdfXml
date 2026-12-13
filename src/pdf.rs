@@ -1017,7 +1017,7 @@ impl PdfAnnotationExporter {
                 "1 0 0 1 {} {} Tm\n({}) Tj\n",
                 x,
                 baseline,
-                escape_pdf_literal_string(&line)
+                escape_pdf_literal_string(line)
             ));
         }
 
@@ -1661,10 +1661,12 @@ impl PdfAnnotationExporter {
             path.push_str("h\n");
         }
 
-        let fill = (annotation.is_closed)
-            .then(|| annotation.interior_color.as_deref())
-            .flatten()
-            .and_then(Color::from_hex);
+        let fill_color = if annotation.is_closed {
+            annotation.interior_color.as_deref()
+        } else {
+            None
+        };
+        let fill = fill_color.and_then(Color::from_hex);
         let paint = match (&fill, annotation.width > 0.0) {
             (Some(_), true) => "B",
             (Some(_), false) => "f",
@@ -2610,8 +2612,14 @@ impl PdfAnnotationExporter {
         };
 
         let mut rgba_bytes = Vec::with_capacity((width as usize) * (height as usize) * 4);
-        for (rgb, alpha) in rgb_bytes.chunks_exact(3).zip(alpha_bytes.iter().copied()) {
-            rgba_bytes.extend_from_slice(&[rgb[0], rgb[1], rgb[2], alpha]);
+        for (rgb, alpha) in rgb_bytes
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(alpha_bytes.iter().copied())
+        {
+            rgba_bytes.extend_from_slice(rgb);
+            rgba_bytes.push(alpha);
         }
 
         let Some(rgba_image) = RgbaImage::from_raw(width, height, rgba_bytes) else {
@@ -2737,8 +2745,10 @@ impl PdfAnnotationExporter {
                 if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF && bytes.len() % 2 == 0
                 {
                     let utf16: Vec<u16> = bytes[2..]
-                        .chunks_exact(2)
-                        .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|pair| u16::from_be_bytes(*pair))
                         .collect();
                     String::from_utf16(&utf16).ok()
                 } else {

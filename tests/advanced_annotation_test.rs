@@ -80,8 +80,10 @@ fn decode_pdf_text(bytes: &[u8]) -> String {
     if let Some(body) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         String::from_utf16(
             &body
-                .chunks_exact(2)
-                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_be_bytes(*pair))
                 .collect::<Vec<_>>(),
         )
         .unwrap()

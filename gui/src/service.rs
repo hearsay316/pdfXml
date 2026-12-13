@@ -46,10 +46,7 @@ pub struct AnnotationRow {
     pub index: usize,
     pub annotation_type: String,
     pub page: usize,
-    pub title: String,
-    pub subject: String,
     pub contents: String,
-    pub rect: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -205,18 +202,7 @@ fn annotation_to_row(index: usize, annotation: &Annotation) -> AnnotationRow {
         index,
         annotation_type: annotation.annotation_type().to_string(),
         page: annotation.page() + 1,
-        title: base.title.clone().unwrap_or_default(),
-        subject: base.subject.clone().unwrap_or_default(),
         contents: preview_text(base.contents.as_deref().unwrap_or_default()),
-        rect: annotation
-            .rect()
-            .map(|rect| {
-                format!(
-                    "{:.2}, {:.2}, {:.2}, {:.2}",
-                    rect.left, rect.bottom, rect.right, rect.top
-                )
-            })
-            .unwrap_or_default(),
     }
 }
 
