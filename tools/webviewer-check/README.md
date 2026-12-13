@@ -7,7 +7,7 @@
 这个工具把 XFDF 或 PDF 送进一个真实的 Apryse WebViewer。它导出每条注释的属性，再逐项比较。
 它只用于开发：不参与 Rust 的工作区，不随库一起发布。
 
-日常回归不用打开它，跑 `cargo test --test webviewer_compat_test` 就行。
+日常回归不用打开它，跑 `cargo test --test webviewer` 就行。
 互通的规则和实测的结果，见[和 WebViewer 互通](../../docs/webviewer.md)。
 
 <!-- 检查脚本：不在仓库里的路径：work/jobs.json -->

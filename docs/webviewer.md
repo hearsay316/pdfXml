@@ -116,11 +116,13 @@ WebViewer 读 XFDF 和读 PDF 时，取颜色的规则是一样的。pdfxml 照�
 
 ## 怎么验证
 
-日常改动不用打开 WebViewer。那次实测的结果固定成了回归测试：
+日常改动不用打开 WebViewer。那次实测的结果固定成了回归测试，输入就是 `tests/fixtures/webviewer/` 里的文件。只跑这几个：
 
 ```bash
-cargo test --test webviewer_compat_test
+cargo test --test webviewer
 ```
+
+照着 WebViewer 的规则写的其他测试，按行为放在别的测试文件里。全跑一遍用 `cargo test`。
 
 改了导入导出的逻辑，要重新实机验证时，用 `tools/webviewer-check/` 里的脚本。它把文件送进一个真实的 WebViewer，导出每条注释的属性，再逐项比较。做法见[它的说明](../tools/webviewer-check/README.md)。
 
