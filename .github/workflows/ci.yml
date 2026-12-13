@@ -172,6 +172,9 @@ jobs:
           # 问题行的样子是“文件.md:行号: 说明”。跳过的命令也打印成这样，但开头是“跳过”，不算问题
           problems = [line for line in text.splitlines()
                       if re.search(r"\.md:\d+: ", line) and not line.startswith("跳过 ")]
+          # 第一行放汇总，能看出一共几处、用了多久
+          summary = [line for line in text.splitlines() if line.startswith("文档：检查")]
+          problems = summary + problems
           if not problems and "文档：检查" not in text:
               # 没有写出最后一行的汇总，说明脚本自己中途退出了
               problems = ["脚本没有跑完。输出的最后几行：", text[-3000:]]
