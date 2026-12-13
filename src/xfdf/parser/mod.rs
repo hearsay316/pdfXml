@@ -16,7 +16,7 @@ mod flags;
 mod link;
 mod node;
 
-use build::build_annotation;
+use build::annotation_from_attrs;
 use flags::valid_numbers;
 use link::link_target;
 use node::{read_xml, XmlNode};

@@ -1,4 +1,4 @@
-//! 读一条注释元素：收集属性和子元素，交给 `build_annotation` 建成模型。
+//! 读一条注释元素：收集属性和子元素，交给 `annotation_from_attrs` 建成模型。
 //!
 //! 建不起来的不让整个文件失败：记一条诊断，原始 XML 放进 `unsupported_annotations`。
 //! 弹窗在这里递归读入，带上父注释的名字。
@@ -8,7 +8,7 @@ use super::*;
 impl Context<'_> {
     // 解析一条注释。`node` 是注释元素；弹窗会带 `parent`，里面是父注释的名字和属性。
     //
-    // 能建的交给 build_annotation；建不起来的（属性矛盾、链接目标不合法……）
+    // 能建的交给 annotation_from_attrs；建不起来的（属性矛盾、链接目标不合法……）
     // 不让整个文件失败，而是记一条诊断，把原始 XML 放进 unsupported_annotations，XFDF 往返时不丢。
     pub(super) fn annotation(
         &mut self,
@@ -174,25 +174,26 @@ impl Context<'_> {
                 }
             }
         }
-        let built = build_annotation(&node.local, &attrs, &contents).and_then(|mut annotation| {
-            if let Annotation::Link(link) = &mut annotation {
-                link.target = link_target(node, self.options)?;
-            }
-            if let Annotation::FreeText(text) = &mut annotation {
-                if text.callout.is_some() {
-                    match text.base.intent.as_deref() {
-                        None => text.base.intent = Some("FreeTextCallout".into()),
-                        Some("FreeTextCallout") => {}
-                        Some(_) => self.issue(
-                            node,
-                            XfdfDiagnosticCode::InvalidAttribute,
-                            "FreeText callout 与 intent 不一致；保留原意图并写入引出线",
-                        )?,
+        let built =
+            annotation_from_attrs(&node.local, &attrs, &contents).and_then(|mut annotation| {
+                if let Annotation::Link(link) = &mut annotation {
+                    link.target = link_target(node, self.options)?;
+                }
+                if let Annotation::FreeText(text) = &mut annotation {
+                    if text.callout.is_some() {
+                        match text.base.intent.as_deref() {
+                            None => text.base.intent = Some("FreeTextCallout".into()),
+                            Some("FreeTextCallout") => {}
+                            Some(_) => self.issue(
+                                node,
+                                XfdfDiagnosticCode::InvalidAttribute,
+                                "FreeText callout 与 intent 不一致；保留原意图并写入引出线",
+                            )?,
+                        }
                     }
                 }
-            }
-            Ok(annotation)
-        });
+                Ok(annotation)
+            });
         match built {
             Ok(annotation) => {
                 if matches!(&annotation, Annotation::Link(link) if link.target.is_none()) {

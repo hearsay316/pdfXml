@@ -1,16 +1,16 @@
 //! 从一条注释的属性字典建出模型。
 //!
-//! `build_annotation` 按标签名分派，公共字段由 `build_base` 整理。
+//! `annotation_from_attrs` 按标签名分派，公共字段由 `base_from_attrs` 整理。
 
 use super::*;
 
-/// 按标签名把属性字典建成 [`Annotation`]。公共字段由 `build_base` 整理。
-pub(super) fn build_annotation(
+/// 按标签名把属性字典建成 [`Annotation`]。公共字段由 `base_from_attrs` 整理。
+pub(super) fn annotation_from_attrs(
     annotation_type: &str,
     attrs: &HashMap<String, String>,
     content: &str,
 ) -> Result<Annotation> {
-    let base = build_base(annotation_type, attrs, content)?;
+    let base = base_from_attrs(annotation_type, attrs, content)?;
     // 填充色：标准写法是带连字符的 `interior-color`，历史上我们也接受过 `interiorcolor`。
     let interior_color = |key: &str| -> Option<String> {
         match (attrs.get("interior-color"), attrs.get(key)) {
@@ -186,7 +186,7 @@ pub(super) fn build_annotation(
     })
 }
 /// 公共字段：每种注释都有的名字、页码、位置、颜色、日期这些，再加上没进模型的扩展属性。
-fn build_base(
+fn base_from_attrs(
     annotation_type: &str,
     attrs: &HashMap<String, String>,
     content: &str,
