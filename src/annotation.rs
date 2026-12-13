@@ -68,9 +68,9 @@ impl Color {
     /// 返回的是底层 `lopdf` 库的对象，写 PDF 时用它生成 `/C`、`/IC`、`/TextColor` 这些键的值。
     pub fn to_pdf_array(&self) -> Vec<lopdf::Object> {
         vec![
-            lopdf::Object::Real(self.r),
-            lopdf::Object::Real(self.g),
-            lopdf::Object::Real(self.b),
+            crate::pdf::number(self.r),
+            crate::pdf::number(self.g),
+            crate::pdf::number(self.b),
         ]
     }
 }
@@ -143,10 +143,10 @@ impl Rect {
     /// 转成 PDF 的矩形数组 `[left bottom right top]`，数值按 PDF 的单精度浮点写。
     pub fn to_pdf_array(&self) -> Vec<lopdf::Object> {
         vec![
-            lopdf::Object::Real(self.left as f32),
-            lopdf::Object::Real(self.bottom as f32),
-            lopdf::Object::Real(self.right as f32),
-            lopdf::Object::Real(self.top as f32),
+            crate::pdf::number(self.left),
+            crate::pdf::number(self.bottom),
+            crate::pdf::number(self.right),
+            crate::pdf::number(self.top),
         ]
     }
 }

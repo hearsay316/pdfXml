@@ -58,6 +58,21 @@ fn pdf_text_string(value: &str) -> lopdf::Object {
     }
 }
 
+// 把坐标、线宽、颜色分量这样的数写成 PDF 里的数字对象。
+// 写法和 0.2.x 相同，`lopdf` 升级以后输出里的数字不用变：
+// - 先按单精度取整，大约 7 位有效数字。计算带来的浮点误差不会写进文件。
+// - 再用最短的十进制写法：`0.65` 不会写成 `0.6499999761581421`。
+// - 整数写成整数（`40`），其余写成实数（`0.65`）。
+pub(crate) fn number(value: impl Into<f64>) -> lopdf::Object {
+    let rounded = value.into() as f32;
+    // 32 位整数范围以内的整数写成整数。范围以外的写成实数，`lopdf` 会给它补上小数点。
+    if rounded.fract() == 0.0 && rounded.abs() < 2_147_483_648.0 {
+        return lopdf::Object::Integer(rounded as i64);
+    }
+    let shortest = rounded.to_string().parse::<f64>().unwrap_or(rounded as f64);
+    lopdf::Object::Real(shortest)
+}
+
 fn contains_chinese(s: &str) -> bool {
     // 这是一个很实用的小判断：
     // 如果内容里有中文，就不能完全按简单西文字体那套方式处理。
@@ -828,10 +843,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
         ]);
@@ -847,20 +862,20 @@ impl PdfAnnotationExporter {
             dict.set(
                 "Rect",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(r.left as f32),
-                    lopdf::Object::Real(r.bottom as f32),
-                    lopdf::Object::Real(r.right as f32),
-                    lopdf::Object::Real(r.top as f32),
+                    number(r.left),
+                    number(r.bottom),
+                    number(r.right),
+                    number(r.top),
                 ]),
             );
         } else {
             dict.set(
                 "Rect",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(100.0),
-                    lopdf::Object::Real(700.0),
-                    lopdf::Object::Real(200.0),
-                    lopdf::Object::Real(720.0),
+                    number(100.0),
+                    number(700.0),
+                    number(200.0),
+                    number(720.0),
                 ]),
             );
         }
@@ -889,21 +904,13 @@ impl PdfAnnotationExporter {
             if let Some(c) = Color::from_hex(cs) {
                 dict.set(
                     "C",
-                    lopdf::Object::Array(vec![
-                        lopdf::Object::Real(c.r),
-                        lopdf::Object::Real(c.g),
-                        lopdf::Object::Real(c.b),
-                    ]),
+                    lopdf::Object::Array(vec![number(c.r), number(c.g), number(c.b)]),
                 );
             }
         } else {
             dict.set(
                 "C",
-                lopdf::Object::Array(vec![
-                    lopdf::Object::Real(1.0),
-                    lopdf::Object::Real(1.0),
-                    lopdf::Object::Real(0.0),
-                ]),
+                lopdf::Object::Array(vec![number(1.0), number(1.0), number(0.0)]),
             );
         }
 
@@ -932,7 +939,7 @@ impl PdfAnnotationExporter {
         // PDF 里保存它的字段叫 `CA`。
         // 如果这里不写，之后从 PDF 读回来时就只会看到默认值 1.0。
         if (base.opacity - 1.0).abs() > f32::EPSILON {
-            dict.set("CA", lopdf::Object::Real(base.opacity.clamp(0.0, 1.0)));
+            dict.set("CA", number(base.opacity.clamp(0.0, 1.0)));
         }
         if base.flags != 0 {
             dict.set("F", lopdf::Object::Integer(base.flags as i64));
@@ -1039,10 +1046,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1144,10 +1151,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
         ]);
@@ -1236,10 +1243,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1319,10 +1326,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1405,10 +1412,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1601,10 +1608,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1693,10 +1700,10 @@ impl PdfAnnotationExporter {
             (
                 "BBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(width),
-                    lopdf::Object::Real(height),
+                    number(0.0),
+                    number(0.0),
+                    number(width),
+                    number(height),
                 ]),
             ),
             (
@@ -1735,7 +1742,7 @@ impl PdfAnnotationExporter {
                     lopdf::Object::Integer(880),
                 ]),
             );
-            descriptor.set("ItalicAngle", lopdf::Object::Real(0.0));
+            descriptor.set("ItalicAngle", number(0.0));
             descriptor.set("Ascent", lopdf::Object::Integer(880));
             descriptor.set("Descent", lopdf::Object::Integer(-120));
             descriptor.set("CapHeight", lopdf::Object::Integer(880));
@@ -1963,13 +1970,7 @@ impl PdfAnnotationExporter {
         if let Some(callout) = &annotation.callout {
             dict.set(
                 "CL",
-                lopdf::Object::Array(
-                    callout
-                        .coordinates()
-                        .iter()
-                        .map(|v| lopdf::Object::Real(*v as f32))
-                        .collect(),
-                ),
+                lopdf::Object::Array(callout.coordinates().iter().map(|v| number(*v)).collect()),
             );
             if annotation.base.intent.is_none() {
                 dict.set("IT", lopdf::Object::Name(b"FreeTextCallout".to_vec()));
@@ -2764,7 +2765,7 @@ impl PdfAnnotationExporter {
     fn object_number(object: &lopdf::Object) -> Option<f64> {
         match object {
             lopdf::Object::Integer(v) => Some(*v as f64),
-            lopdf::Object::Real(v) => Some(*v as f64),
+            lopdf::Object::Real(v) => Some(*v),
             _ => None,
         }
     }
@@ -3331,10 +3332,10 @@ impl PdfAnnotationExporter {
             (
                 "MediaBox",
                 lopdf::Object::Array(vec![
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(0.0),
-                    lopdf::Object::Real(self.page_size.0 as f32),
-                    lopdf::Object::Real(self.page_size.1 as f32),
+                    number(0.0),
+                    number(0.0),
+                    number(self.page_size.0),
+                    number(self.page_size.1),
                 ]),
             ),
             ("Contents", lopdf::Object::Reference(content_id)),
@@ -3509,7 +3510,7 @@ impl PdfAnnotationExporter {
                 dict.set(
                     "BS",
                     lopdf::Dictionary::from_iter(vec![
-                        ("W", lopdf::Object::Real(line_width)),
+                        ("W", number(line_width)),
                         ("S", lopdf::Object::Name(b"S".to_vec())),
                     ]),
                 );
@@ -3518,17 +3519,12 @@ impl PdfAnnotationExporter {
                     lopdf::Object::Array(vec![
                         lopdf::Object::Integer(0),
                         lopdf::Object::Integer(0),
-                        lopdf::Object::Real(line_width),
+                        number(line_width),
                     ]),
                 );
                 dict.set(
                     "RD",
-                    lopdf::Object::Array(vec![
-                        lopdf::Object::Real(0.0),
-                        lopdf::Object::Real(0.0),
-                        lopdf::Object::Real(0.0),
-                        lopdf::Object::Real(0.0),
-                    ]),
+                    lopdf::Object::Array(vec![number(0.0), number(0.0), number(0.0), number(0.0)]),
                 );
                 Self::set_interior_color(&mut dict, sq.interior_color.as_deref());
                 if let Some(ap_stream) = Self::build_square_ap_stream(sq) {
@@ -3550,7 +3546,7 @@ impl PdfAnnotationExporter {
                 dict.set(
                     "BS",
                     lopdf::Dictionary::from_iter(vec![
-                        ("W", lopdf::Object::Real(line_width)),
+                        ("W", number(line_width)),
                         ("S", lopdf::Object::Name(b"S".to_vec())),
                     ]),
                 );
@@ -3558,11 +3554,7 @@ impl PdfAnnotationExporter {
                     if let Some(clr) = Color::from_hex(ic) {
                         dict.set(
                             "IC",
-                            lopdf::Object::Array(vec![
-                                lopdf::Object::Real(clr.r),
-                                lopdf::Object::Real(clr.g),
-                                lopdf::Object::Real(clr.b),
-                            ]),
+                            lopdf::Object::Array(vec![number(clr.r), number(clr.g), number(clr.b)]),
                         );
                     }
                 }
@@ -3589,10 +3581,10 @@ impl PdfAnnotationExporter {
                         dict.set(
                             "L",
                             lopdf::Object::Array(vec![
-                                lopdf::Object::Real(start.0 as f32),
-                                lopdf::Object::Real(start.1 as f32),
-                                lopdf::Object::Real(end.0 as f32),
-                                lopdf::Object::Real(end.1 as f32),
+                                number(start.0),
+                                number(start.1),
+                                number(end.0),
+                                number(end.1),
                             ]),
                         );
                     }
@@ -3600,7 +3592,7 @@ impl PdfAnnotationExporter {
                 dict.set(
                     "BS",
                     lopdf::Dictionary::from_iter(vec![
-                        ("W", lopdf::Object::Real(line_width)),
+                        ("W", number(line_width)),
                         ("S", lopdf::Object::Name(b"S".to_vec())),
                     ]),
                 );
@@ -3685,7 +3677,7 @@ impl PdfAnnotationExporter {
                 dict.set(
                     "BS",
                     lopdf::Dictionary::from_iter(vec![
-                        ("W", lopdf::Object::Real(ink.width)),
+                        ("W", number(ink.width)),
                         ("S", lopdf::Object::Name(b"S".to_vec())),
                     ]),
                 );
@@ -3760,11 +3752,7 @@ impl PdfAnnotationExporter {
         if let Some(color) = color.and_then(Color::from_hex) {
             dict.set(
                 "IC",
-                lopdf::Object::Array(vec![
-                    lopdf::Object::Real(color.r),
-                    lopdf::Object::Real(color.g),
-                    lopdf::Object::Real(color.b),
-                ]),
+                lopdf::Object::Array(vec![number(color.r), number(color.g), number(color.b)]),
             );
         }
     }
@@ -3785,7 +3773,7 @@ impl PdfAnnotationExporter {
                     .ok()
                     .filter(|v| v.is_finite() && (*v as f32).is_finite())
             })
-            .map(|v| lopdf::Object::Real(v as f32))
+            .map(number)
             .collect();
         if values.len() == parts.len() {
             Some(lopdf::Object::Array(values))
@@ -3811,7 +3799,7 @@ impl PdfAnnotationExporter {
             .split(|c: char| c == ';' || c.is_whitespace())
             .flat_map(|pair| pair.split(','))
             .filter_map(|s| s.trim().parse::<f64>().ok())
-            .map(|v| lopdf::Object::Real(v as f32))
+            .map(number)
             .collect();
         if values.is_empty() || !values.len().is_multiple_of(2) {
             return None;
@@ -3828,10 +3816,7 @@ impl PdfAnnotationExporter {
                 if parts.len() >= 2 {
                     let x = parts[0].trim().parse::<f64>().ok()?;
                     let y = parts[1].trim().parse::<f64>().ok()?;
-                    Some(vec![
-                        lopdf::Object::Real(x as f32),
-                        lopdf::Object::Real(y as f32),
-                    ])
+                    Some(vec![number(x), number(y)])
                 } else {
                     None
                 }

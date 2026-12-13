@@ -89,7 +89,7 @@ fn annotation(subtype: &str, entries: Vec<(&[u8], Object)>) -> Dictionary {
 }
 
 fn colors(values: [f32; 3]) -> Object {
-    Array(values.iter().map(|v| Real(*v)).collect())
+    Array(values.iter().map(|v| Real(*v as f64)).collect())
 }
 
 fn by_name<'a>(document: &'a XfdfDocument, name: &str) -> &'a Annotation {

@@ -49,8 +49,9 @@ pdfxml = { path = ".", version = "0.2.1" }
 [dependencies]
 # XML 解析
 quick-xml = "0.42"
-# PDF 生成和操作
-lopdf = "0.35"
+# PDF 生成和操作。默认功能只留并行读取那一项；用不到它带的日期功能，
+# 所以关掉其余的，chrono 不再跟着进来
+lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
 # 错误处理
 thiserror = "2.0"
 # 日志

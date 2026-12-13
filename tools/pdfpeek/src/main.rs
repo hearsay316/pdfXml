@@ -1,6 +1,6 @@
 //! pdfpeek：把 PDF 里每条注释的字典和外观流打印出来。
 //!
-//! 它给 `tools/compare-pdfs.py` 提供可比对的文本：两份 PDF 各打印一遍，
+//! 它给 `tools/compare_pdfs.py` 提供可比对的文本：两份 PDF 各打印一遍，
 //! 再逐条比较注释的字典和外观流。
 //!
 //! 用法：`pdfpeek <PDF 路径> [每个值最多显示几个字符] [all]`

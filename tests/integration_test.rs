@@ -295,7 +295,12 @@ fn test_pdf_input_inline_xref_and_webfastload() {
         b' ',
         b"\nWebFastLoad\xEF\xBB\xBF<FileProperty><FileName>sample</FileName></FileProperty>",
     );
-    assert!(lopdf::Document::load_mem(&bytes).is_err());
+    // 按规范去读，这个文件读不了，要靠库里的兼容处理。
+    let strict = lopdf::LoadOptions {
+        strict: true,
+        ..Default::default()
+    };
+    assert!(lopdf::Document::load_mem_with_options(&bytes, strict).is_err());
     let input = NamedTempFile::new().unwrap();
     fs::write(input.path(), &bytes).unwrap();
 
@@ -384,6 +389,41 @@ fn test_pdf_input_invalid_xref_does_not_overwrite_output() {
 fn test_pdf_input_broken_latest_revision_is_not_rolled_back() {
     let mut bytes = inline_xref_pdf(b' ', b"");
     bytes.extend_from_slice(b"\nstartxref\n99999999\n%%EOF\n");
+    let input = NamedTempFile::new().unwrap();
+    fs::write(input.path(), &bytes).unwrap();
+    assert!(load_annotations_from_pdf(input.path()).is_err());
+    assert_eq!(fs::read(input.path()).unwrap(), bytes);
+}
+
+#[test]
+fn test_pdf_input_misplaced_startxref_is_not_corrected() {
+    let mut bytes = classic_xref_pdf();
+    let startxref = bytes
+        .windows(9)
+        .rposition(|window| window == b"startxref")
+        .unwrap();
+    let number = startxref + 10;
+    let end = bytes[number..]
+        .iter()
+        .position(|byte| !byte.is_ascii_digit())
+        .unwrap()
+        + number;
+    let offset: usize = std::str::from_utf8(&bytes[number..end])
+        .unwrap()
+        .parse()
+        .unwrap();
+    // 让 startxref 指向 `xref` 前面的那个字节。
+    let moved = (offset - 1).to_string().into_bytes();
+    assert_eq!(moved.len(), end - number);
+    bytes.splice(number..end, moved);
+
+    // lopdf 宽容读取时会在附近找到真正的交叉引用表，把偏移纠正过来。库不采用这种结果。
+    let lenient = lopdf::Document::load_mem(&bytes).unwrap();
+    assert_eq!(
+        lenient.xref_recovery,
+        Some(lopdf::xref::XrefRecovery::OffsetCorrected)
+    );
+
     let input = NamedTempFile::new().unwrap();
     fs::write(input.path(), &bytes).unwrap();
     assert!(load_annotations_from_pdf(input.path()).is_err());

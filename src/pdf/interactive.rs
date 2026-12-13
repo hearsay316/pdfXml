@@ -25,11 +25,7 @@ impl PdfAnnotationExporter {
         );
         dict.set(
             "Border",
-            lopdf::Object::Array(vec![
-                0.into(),
-                0.into(),
-                lopdf::Object::Real(link.border_width),
-            ]),
+            lopdf::Object::Array(vec![0.into(), 0.into(), number(link.border_width)]),
         );
         if let Some(coords) = &link.coords {
             let points =
@@ -55,7 +51,7 @@ impl PdfAnnotationExporter {
                     lopdf::Object::Name(view.mode.name().as_bytes().to_vec()),
                 ];
                 destination.extend(view.parameters.iter().map(|parameter| match parameter {
-                    Some(value) => lopdf::Object::Real(*value as f32),
+                    Some(value) => number(*value),
                     None => lopdf::Object::Null,
                 }));
                 dict.set("Dest", lopdf::Object::Array(destination));
@@ -245,8 +241,8 @@ impl PdfAnnotationExporter {
             )
         };
         let mut gs = lopdf::Dictionary::new();
-        gs.set("CA", lopdf::Object::Real(caret.base.opacity));
-        gs.set("ca", lopdf::Object::Real(caret.base.opacity));
+        gs.set("CA", number(caret.base.opacity));
+        gs.set("ca", number(caret.base.opacity));
         let mut states = lopdf::Dictionary::new();
         states.set("GS1", gs);
         resources.set("ExtGState", states);
@@ -255,7 +251,12 @@ impl PdfAnnotationExporter {
         dict.set("Subtype", lopdf::Object::Name(b"Form".to_vec()));
         dict.set(
             "BBox",
-            lopdf::Object::Array(vec![0.into(), 0.into(), width.into(), height.into()]),
+            lopdf::Object::Array(vec![
+                number(0.0),
+                number(0.0),
+                number(width),
+                number(height),
+            ]),
         );
         dict.set("Resources", resources);
         let content = format!(

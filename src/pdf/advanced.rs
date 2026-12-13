@@ -106,7 +106,7 @@ impl PdfAnnotationExporter {
     ) {
         let style = Self::effective_border_style(base);
         let mut border = lopdf::Dictionary::new();
-        border.set("W", lopdf::Object::Real(width));
+        border.set("W", number(width));
         border.set(
             "S",
             lopdf::Object::Name(style.pdf_name().as_bytes().to_vec()),
@@ -114,7 +114,7 @@ impl PdfAnnotationExporter {
         if let Some(dashes) = &base.dashes {
             border.set(
                 "D",
-                lopdf::Object::Array(dashes.iter().map(|n| lopdf::Object::Real(*n)).collect()),
+                lopdf::Object::Array(dashes.iter().map(|n| number(*n)).collect()),
             );
         }
         dict.set("BS", border);
@@ -146,8 +146,8 @@ impl PdfAnnotationExporter {
         stream.set_content(content);
         let mut state = lopdf::Dictionary::new();
         state.set("Type", lopdf::Object::Name(b"ExtGState".to_vec()));
-        state.set("CA", lopdf::Object::Real(base.opacity));
-        state.set("ca", lopdf::Object::Real(base.opacity));
+        state.set("CA", number(base.opacity));
+        state.set("ca", number(base.opacity));
         let mut states = lopdf::Dictionary::new();
         states.set("BorderOpacity", state);
         let resources = stream.dict.get_mut(b"Resources")?.as_dict_mut()?;
@@ -367,8 +367,8 @@ impl PdfAnnotationExporter {
         let mut resources = lopdf::Dictionary::new();
         let mut opacity = lopdf::Dictionary::new();
         opacity.set("Type", lopdf::Object::Name(b"ExtGState".to_vec()));
-        opacity.set("CA", lopdf::Object::Real(annotation.base.opacity));
-        opacity.set("ca", lopdf::Object::Real(annotation.base.opacity));
+        opacity.set("CA", number(annotation.base.opacity));
+        opacity.set("ca", number(annotation.base.opacity));
         let mut states = lopdf::Dictionary::new();
         states.set("Opacity", opacity);
         resources.set("ExtGState", states);
@@ -412,7 +412,12 @@ impl PdfAnnotationExporter {
         stream.set("FormType", 1);
         stream.set(
             "BBox",
-            lopdf::Object::Array(vec![0.into(), 0.into(), width.into(), height.into()]),
+            lopdf::Object::Array(vec![
+                number(0.0),
+                number(0.0),
+                number(width),
+                number(height),
+            ]),
         );
         stream.set("Resources", resources);
         Ok(Some(lopdf::Object::Stream(lopdf::Stream::new(

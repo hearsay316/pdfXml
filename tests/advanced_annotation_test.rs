@@ -717,8 +717,8 @@ fn advanced_annotations_merge_without_losing_existing_annotations_or_page_conten
     let pdf = lopdf::Document::load(output.path()).unwrap();
     assert_eq!(pdf.get_pages().len(), 2);
     assert_eq!(
-        original.get_page_content(original.get_pages()[&1]).unwrap(),
-        pdf.get_page_content(pdf.get_pages()[&1]).unwrap()
+        original.get_page_content(original.get_pages()[&1]),
+        pdf.get_page_content(pdf.get_pages()[&1])
     );
     let page_zero_ids = ids(&pdf);
     assert_eq!(page_zero_ids.len(), 2);
@@ -869,8 +869,8 @@ fn merged_annotations_keep_hover_contents_without_literal_layout_escapes() {
         .unwrap();
     let pdf = lopdf::Document::load(output.path()).unwrap();
     assert_eq!(
-        original.get_page_content(original.get_pages()[&1]).unwrap(),
-        pdf.get_page_content(pdf.get_pages()[&1]).unwrap()
+        original.get_page_content(original.get_pages()[&1]),
+        pdf.get_page_content(pdf.get_pages()[&1])
     );
     let annotation_ids = ids(&pdf);
     let highlight = pdf
