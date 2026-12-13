@@ -29,41 +29,39 @@ impl PdfAnnotationExporter {
             let annot_dict = resolved
                 .as_dict()
                 .map_err(|e| PdfXmlError::PdfProcessing(format!("注释对象不是字典: {}", e)))?;
+            let subtype = annot_dict
+                .get(b"Subtype")
+                .ok()
+                .and_then(|s| s.as_name().ok())
+                .map(|n| String::from_utf8_lossy(n).to_string())
+                .unwrap_or_else(|| "未知".into());
 
-            match Self::annotation_from_pdf_dict(document, annot_dict, page_index) {
-                Ok(Some(annotation)) => annotations.push(annotation),
-                Ok(None) => {
-                    let subtype = annot_dict
-                        .get(b"Subtype")
-                        .ok()
-                        .and_then(|s| s.as_name().ok())
-                        .map(|n| String::from_utf8_lossy(n).to_string())
-                        .unwrap_or_else(|| "未知".into());
-                    let message = format!("不支持的注释类型: {}", subtype);
-                    warn!("跳过第 {} 页的一条注释: {}", page_index + 1, message);
-                    skipped.push(SkippedAnnotation {
-                        page: page_index,
-                        subtype,
-                        name: Self::dict_string(document, annot_dict, b"NM").unwrap_or(None),
-                        reason: message,
-                    });
+            // 每条读不了的注释只记一条日志，并且原样交给调用方（`skipped`）。
+            let not_read = match Self::annotation_from_pdf_dict(document, annot_dict, page_index) {
+                Ok(Some(annotation)) => {
+                    annotations.push(annotation);
+                    continue;
                 }
-                Err(err) => {
-                    let subtype = annot_dict
-                        .get(b"Subtype")
-                        .ok()
-                        .and_then(|s| s.as_name().ok())
-                        .map(|n| String::from_utf8_lossy(n).to_string())
-                        .unwrap_or_else(|| "未知".into());
-                    warn!("跳过第 {} 页的一条注释: {}", page_index + 1, err);
-                    skipped.push(SkippedAnnotation {
-                        page: page_index,
-                        subtype,
-                        name: None,
-                        reason: err.to_string(),
-                    });
-                }
-            }
+                // 类型不支持时带上注释名，方便回到原文件里找这一条。
+                Ok(None) => SkippedAnnotation {
+                    page: page_index,
+                    subtype: subtype.clone(),
+                    name: Self::dict_string(document, annot_dict, b"NM").unwrap_or(None),
+                    reason: format!("不支持的注释类型: {}", subtype),
+                },
+                Err(err) => SkippedAnnotation {
+                    page: page_index,
+                    subtype,
+                    name: None,
+                    reason: err.to_string(),
+                },
+            };
+            warn!(
+                "跳过第 {} 页的一条注释: {}",
+                page_index + 1,
+                not_read.reason
+            );
+            skipped.push(not_read);
         }
 
         Ok(annotations)
@@ -72,7 +70,7 @@ impl PdfAnnotationExporter {
     // 把一条 PDF 注释字典转成 [`Annotation`]，按 `/Subtype` 分派。
     //
     // 返回 `Ok(None)` 表示类型不支持（没有 `/Subtype` 的对象也算），返回错误表示字段有问题，
-    // 这条注释读不了。两种情况都会被调用方记进 skipped。
+    // 这条注释读不了。两种情况都由调用方 `read_annotations_from_page` 记进 skipped。
     fn annotation_from_pdf_dict(
         document: &lopdf::Document,
         dict: &lopdf::Dictionary,
@@ -254,10 +252,8 @@ impl PdfAnnotationExporter {
                 open: Self::dict_bool(document, dict, b"Open")?.unwrap_or(false),
                 parent_name: Self::popup_parent_name(document, dict)?,
             })),
-            other => {
-                warn!("跳过不支持的注释类型: {}", other);
-                None
-            }
+            // 类型不支持：调用方记日志，并把它列进 skipped。
+            _ => None,
         };
 
         Ok(annotation)
