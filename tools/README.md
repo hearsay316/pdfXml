@@ -1,0 +1,103 @@
+# tools/ 里有什么
+
+给谁看：改这个项目代码的人。
+这里放的是开发和发版时用的检查工具，不属于库本身。更新：2026-12-13，适用于 0.2.1 以后的源码。
+
+| 工具 | 它回答的问题 |
+|---|---|
+| `output_baseline.py` | 我这次改动有没有顺带改掉输出？ |
+| `compare_parsers.py` | 换了解析用的依赖以后，解析行为有没有变？ |
+| `compare_pdfs.py` | 改了写 PDF 的代码以后，每条注释的字典和外观流有没有变？ |
+| `pdfpeek/` | 一个 PDF 里每条注释的字典和外观流是什么样的？`compare_pdfs.py` 要用它 |
+| `check_quotes.py` | 代码里有没有被编辑器悄悄换成的弯引号？ |
+| `scan_yanked.py` | 锁文件里有没有被撤回的依赖？ |
+| `webviewer-check/` | 和 Apryse WebViewer 能不能互相读懂对方的文件？说明在它自己的 README 里 |
+
+Python 脚本只用标准库，需要 Python 3.8 或更新的版本。下面的命令都在仓库根目录运行。
+文中的 `pdfxml` 指命令行工具的可执行文件，先运行 `cargo build -p pdfxml-cli` 编出来。
+它在构建目录的 `debug` 子目录里，Windows 上的文件名是 `pdfxml.exe`。
+
+## 改代码前后比对输出
+
+PDF 的输出是确定的：同样的输入，每次生成的文件逐字节相同。所以只要改动前后各收集一份清单，比较清单就知道输出有没有变。
+
+1. 改代码之前，收集一份清单：
+
+   ```bash
+   python tools/output_baseline.py collect <pdfxml> -o before.txt
+   ```
+
+2. 改完代码，重新编译，再收集一份：
+
+   ```bash
+   python tools/output_baseline.py collect <pdfxml> -o after.txt
+   ```
+
+3. 比较两份清单：
+
+   ```bash
+   python tools/output_baseline.py compare before.txt after.txt
+   ```
+
+   输出的最后一行是“相同多少，不同多少，少了多少”。只移动代码的改动，“不同”和“少了”都应该是 0。
+
+清单里每个样例有四个方向的记录：XFDF 转成新的 PDF、XFDF 合并进已有的 PDF、已有的 PDF 转回 XFDF、前两种生成的 PDF 再转回 XFDF。样例用的是仓库里所有被跟踪的 XFDF、XML 和 `examples/` 里的 PDF，所以从一个干净的克隆里能得到同一份清单。
+
+仓库里还提交了一份清单 `tools/baseline/outputs.txt`。不收集临时清单，直接和它比：
+
+```bash
+python tools/output_baseline.py check <pdfxml>
+```
+
+清单只在一处收集：`tools/baseline/outputs.txt`。只有有意改了行为才重做它，并且和那次行为改动放在同一个提交里。
+
+两处要注意：
+
+- 带中文的输出取决于系统里的中文字体。Windows、Linux、macOS 上收集的清单不能互相比较，`compare` 发现平台不同会提示。已提交的清单是在 Windows 上收集的。
+- 如果命令行工具编在这个仓库自己的 `target` 目录里，而这个目录带着低完整性标签，工具就写不了系统临时目录。这时把构建目录放到仓库外面（设置环境变量 `CARGO_TARGET_DIR`），或者给脚本加上 `--work-dir <一个它写得进去的目录>`。
+
+## 换了解析用的依赖
+
+`compare_parsers.py` 让新旧两版工具各解析 88 个小文件。每个文件试一种写法：实体引用、CDATA、编码声明、不规范的标签等。它比较四样东西：退出码、生成的 PDF、再转回来的 XFDF、报错信息。
+
+```bash
+python tools/compare_parsers.py <旧的 pdfxml> <新的 pdfxml>
+```
+
+改之前先把旧的工具复制一份到别处。有一处不同，脚本就返回 1，并列出是哪个文件、哪里不同。加上 `--verbose` 会把 88 个文件的结果都列出来。
+
+## 改了写 PDF 的代码
+
+有些改动一定会让输出变化，比如升级 `lopdf` 以后数字的写法变了。这时逐字节比对没有意义，改用 `compare_pdfs.py`：它让新旧两版工具各生成一份 PDF，逐条比较注释的字典和外观流。数字按 6 位有效数字比较，所以 `40` 和 `40.0` 算相同。
+
+先编出 `pdfpeek`。它是一个单独的小程序，不属于这个仓库的工作区：
+
+```bash
+cargo build --release --manifest-path tools/pdfpeek/Cargo.toml
+```
+
+编出来的程序在 `tools/pdfpeek/target/release/` 里，Windows 上的文件名是 `pdfpeek.exe`。
+
+```bash
+python tools/compare_pdfs.py <旧的 pdfxml> <新的 pdfxml> <pdfpeek>
+```
+
+输出的最后一行是“注释多少条，不同多少条”。只改了写法的改动，“不同”应该是 0。加上 `--verbose` 会列出每一条不同的内容。
+
+## 检查弯引号
+
+有的编辑器和工具会把直引号 `"` 悄悄换成弯引号 `“`。这在注释里没问题，在代码和文档里的代码部分就是错的。
+
+```bash
+python tools/check_quotes.py
+```
+
+找到就返回 1，并列出文件和行号。
+
+## 发布前检查依赖
+
+```bash
+python tools/scan_yanked.py
+```
+
+它对照本机缓存的注册表索引，列出 `Cargo.lock` 里已经被撤回的包。缓存可能不是最新的，所以先运行一次 `cargo fetch`。有被撤回的包，或者有包查不到，就返回 1。

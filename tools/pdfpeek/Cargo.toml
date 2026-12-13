@@ -1,0 +1,17 @@
+# pdfpeek：把 PDF 里每条注释的字典和外观流打印出来。
+# 它不属于这个仓库的工作区，单独编译，有自己的锁文件，免得影响库的依赖。
+# 用法：cargo run --manifest-path tools/pdfpeek/Cargo.toml -- <PDF> [每个值最多显示几个字符] [all]
+[package]
+name = "pdfpeek"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+# 和库用的 lopdf 是同一个大版本。库升级 lopdf 时这里也要跟着升。
+lopdf = "0.35"
+
+[profile.release]
+debug = false

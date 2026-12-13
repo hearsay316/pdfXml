@@ -10,6 +10,9 @@ target/
 /benches/
 /out/
 
+# Python 运行时生成的缓存目录
+__pycache__/
+
 # 调试时留下的产物
 *.o
 *_dump.txt

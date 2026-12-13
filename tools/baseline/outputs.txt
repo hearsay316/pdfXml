@@ -1,0 +1,38 @@
+# pdfxml 输出基线。由 tools/output-baseline.py collect 生成，不要手工改。
+# 平台: Windows AMD64 | 工具: pdfxml 0.2.1 | 生成日期: 2026-12-13 | 环境变量 PDFXML_CJK_FONT: 未设置
+# 每行是：方向 | 输入 | 要合并进去的 PDF | 命令行工具的退出码 | 输出文件的 SHA-256
+forward | examples/advanced-annotations.xfdf | - | 0 | 3a61b203aff3c2a8095c63a78ff18978dab4e09cf66135bf677fc3df6e511ce2
+roundtrip | examples/advanced-annotations.xfdf | - | 0 | 37d5a91887f2fb2fd685415a1e6c0b5bd9d6a8bb49a08edd88a5735afec20ceb
+forward | examples/cc.xml | - | 0 | 38e26b2bce70b86181be9dda271f2d3063359be99a419c4507fe22578abc7fa8
+roundtrip | examples/cc.xml | - | 0 | 7687a2aee4bdf778069de0e60b4c56f6a534bb343b3731ccfe2db6c69f434d62
+forward | examples/exported.xfdf | - | 0 | 29f5502d6bb42814d685fc07b497561059d56816baf132e1c0999e2473d1746a
+roundtrip | examples/exported.xfdf | - | 0 | f4a7be0b87c21d036a3db1f38dd3cb32ccdd41e7b0fedfeb69bf177910ef26fe
+forward | examples/exported34.xfdf | - | 0 | c603c6de11f3d71bee6f597ea64675e373f3a70f2a3e948fbadf665f53f4ed72
+roundtrip | examples/exported34.xfdf | - | 0 | 4eb1976aaa61fc1622f5d269eadec5eba20fd2ee99961341b4b21ceb6ebccd3a
+forward | examples/index.xml | - | 0 | 5b49db3630c80d62dca67f7b7f92a53a2b87180df503a7156178ed6504327c0a
+roundtrip | examples/index.xml | - | 0 | 84d9760aa35460c200bc7244c92d4fcc86f326216bc7ce844482aa75f1478209
+forward | examples/interactive.xfdf | - | 0 | 3e01c6e3dc8ca77c39321d834300b3b8c01a216092dbca2228e65bb12b17d776
+roundtrip | examples/interactive.xfdf | - | 0 | 3b3939c4fbe6371f6295f2754d2e5adbc81288844f2c67f20096412e5946cc0b
+forward | examples/minimal.xfdf | - | 0 | e9f26fff56333c22f60389e782e9c1a7a6d3cf021372fed78b41ec28b66d2b87
+roundtrip | examples/minimal.xfdf | - | 0 | c16e753c5a257c040a71a5a9c3c470654cf2548a32474e42d0848c6b859b9535
+forward | examples/sample.xfdf | - | 0 | 0ac15134cea0b94183f5e19b36cc591e9b6e4c6624f126ebc4e4d60139aab778
+roundtrip | examples/sample.xfdf | - | 0 | 23f91ec7690283a91b06880522b181a045fa5f23ef0a1f47e2866347a6eafe63
+forward | tests/fixtures/webviewer/canon.xfdf | - | 0 | 7c3092f20d715b8befdcb283acc868a75a67961c6f23935f69304445227900f0
+roundtrip | tests/fixtures/webviewer/canon.xfdf | - | 0 | c954ba58ba23176204e29bdaceb2c04abbde461342a5df587e948e99dc23bfaa
+forward | tests/fixtures/webviewer/latin1-text.xfdf | - | 0 | e180e41373b5cfc35e1788c6c99f0395f9566fbefeaad09b249ca83bad4966b5
+roundtrip | tests/fixtures/webviewer/latin1-text.xfdf | - | 0 | e5e74e303c064576e79f1123678a4aa1f0415585af2f77c679aabb9ad7329d5d
+forward | tests/fixtures/webviewer/links-page-numbering.xfdf | - | 1 | -
+forward | tests/fixtures/webviewer/webviewer-command.xfdf | - | 0 | 45910e34716a250a9b6e6226f70fe727720666f43cfdd9399e1b4ef3d963bdb8
+roundtrip | tests/fixtures/webviewer/webviewer-command.xfdf | - | 0 | 155b407498c60fcadb4de32554b7a6b5dff5bb851e4c9981b9099662e641a487
+forward | tests/fixtures/webviewer/webviewer-export.xfdf | - | 0 | 45910e34716a250a9b6e6226f70fe727720666f43cfdd9399e1b4ef3d963bdb8
+roundtrip | tests/fixtures/webviewer/webviewer-export.xfdf | - | 0 | 155b407498c60fcadb4de32554b7a6b5dff5bb851e4c9981b9099662e641a487
+reverse | examples/WTchbOFP.pdf | - | 0 | 325b70720bd1288d58bc85cbf18b1f0fc5cd879606891b64ad73037df67db74c
+reverse | examples/cc.pdf | - | 0 | b556273e56cf0311ff9a77327a74b5350d34f9fc4b6cc1ff6a2c4ebe34995d10
+reverse | examples/mwnodbDo.pdf | - | 0 | 325b70720bd1288d58bc85cbf18b1f0fc5cd879606891b64ad73037df67db74c
+reverse | examples/out.pdf | - | 0 | 634c2be7c5443982da030df40a29d21add77e6b0086eb80e5fccdce4b2f09531
+reverse | examples/out2.pdf | - | 0 | 1b6d0cbf57cfc964021e60855a4071131da90c0838c215ac016334a95ca24037
+reverse | examples/output.pdf | - | 1 | -
+merge | examples/exported.xfdf | examples/mwnodbDo.pdf | 0 | 71fe7df588c3a48e01ec0213ea570d35490514a7a684fda21b4ed9df3c306a0d
+roundtrip | examples/exported.xfdf | examples/mwnodbDo.pdf | 0 | f4a7be0b87c21d036a3db1f38dd3cb32ccdd41e7b0fedfeb69bf177910ef26fe
+merge | examples/exported34.xfdf | examples/cc.pdf | 0 | 75579900df59e8dac2d9a4c0ed118a7d906d63be2980d9a747d58b8f0cba0e94
+roundtrip | examples/exported34.xfdf | examples/cc.pdf | 0 | b9d45eed500f422eeaf20b806264660a947195a47171c4ce953fe3b2de1e9b4a
