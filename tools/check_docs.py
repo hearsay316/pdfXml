@@ -52,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 文档里写的是“git clone 以后 cd pdfXml”，所以拷贝也叫这个名字
@@ -554,6 +555,7 @@ def main():
     parser.add_argument("files", nargs="*", help="只检查这些文件；不写就是所有 Markdown 文件")
     parser.add_argument("--run", action="store_true", help="把文档里的命令和程序实际运行一遍")
     arguments = parser.parse_args()
+    started = time.monotonic()
     sys.stdout.reconfigure(errors="replace")
     problems, anchors, documents = [], {}, []
     names = arguments.files or git_files()
@@ -580,7 +582,9 @@ def main():
             ran = runner.ran
     for problem in problems:
         print(problem)
-    print("文档：检查 %d 份，问题 %d 处%s" % (len(documents), len(problems), "；命令和程序运行 %d 条" % ran if arguments.run else ""))
+    print("文档：检查 %d 份，问题 %d 处%s" % (
+        len(documents), len(problems),
+        "；命令和程序运行 %d 条，用时 %d 秒" % (ran, round(time.monotonic() - started)) if arguments.run else ""))
     sys.exit(1 if problems else 0)
 
 
