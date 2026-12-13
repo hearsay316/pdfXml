@@ -266,7 +266,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```text
 严格模式下读到 2 条注释
-严格模式报错：无效的 XFDF 格式: LegacyStructure <f> at byte 106: 兼容历史 f/fields 包装：不再将 f 当作表单字段；输出时规范化为根级 fields
+严格模式报错：无效的 XFDF 格式: LegacyStructure <f> at byte …: 兼容历史 f/fields 包装：不再将 f 当作表单字段；输出时规范化为根级 fields
 ```
 
 上面的程序里 `max_input_bytes` 把文件大小的上限改成了 8 MiB。五个上限的默认值见[支持清单](ANNOTATION_SUPPORT.md#安全和上限)。

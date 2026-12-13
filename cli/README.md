@@ -137,10 +137,12 @@ pdfxml --strict -i examples/sample.xfdf -o strict.pdf  # 预期失败
 输出的最后一行是：
 
 ```text
-Error: 无效的 XFDF 格式: LegacyStructure <f> at byte 106: 兼容历史 f/fields 包装：不再将 f 当作表单字段；输出时规范化为根级 fields
+Error: 无效的 XFDF 格式: LegacyStructure <f> at byte …: 兼容历史 f/fields 包装：不再将 f 当作表单字段；输出时规范化为根级 fields
 ```
 
 `examples/sample.xfdf` 里有一组表单字段，外面多包了一层旧写法的标签。兼容模式下这一行只是警告，严格模式下算错误。
+`…` 处是一个数，是 `f` 标签在文件里的字节位置。
+Windows 上克隆下来的文件行尾是 CRLF，同一个标签的位置会往后挪。
 
 严格模式管两件事：文件写得不规范，出现了还不支持的注释类型。它不管转换的结果。表单字段、富文本排版这些写不进 PDF 的内容，严格模式下照样不写，只是另外提示。
 
