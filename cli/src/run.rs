@@ -89,7 +89,7 @@ fn xfdf_to_pdf(args: &Args, input_path: &Path, output_path: &Path) -> Result<()>
     export_annotations(&xfdf_doc, target_pdf, output_path)?;
 
     info!("导出成功，输出文件: {:?}", output_path);
-    report::print_pdf_summary(&xfdf_doc, output_path);
+    print!("{}", report::pdf_summary(&xfdf_doc, output_path));
     Ok(())
 }
 
@@ -110,7 +110,10 @@ fn pdf_to_xfdf(input_path: &Path, output_path: &Path) -> Result<()> {
         .with_context(|| format!("写入 XFDF 文件失败: {}", output_path.display()))?;
 
     info!("导出成功，输出文件: {:?}", output_path);
-    report::print_xfdf_summary(&xfdf_doc, &report.skipped, output_path);
+    print!(
+        "{}",
+        report::xfdf_summary(&xfdf_doc, &report.skipped, output_path)
+    );
     Ok(())
 }
 
