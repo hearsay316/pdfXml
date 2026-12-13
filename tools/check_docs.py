@@ -82,6 +82,8 @@ ALLOWED_TERM_FORMS = ("命令行工具（CLI）", "库（crate）", "Sans CJK", 
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 URL = re.compile(r"https?://\S+|mailto:\S+")
+# 终端的颜色代码。编译器的提示里带着它，比较输出以前要去掉
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # 反引号里像仓库路径的写法：a/b.ext。构建目录里的东西是生成的，不查。
 PATH_SPAN = re.compile(r"(?:\.{1,2}/)?[\w.\-]+(?:/[\w.\-]+)+")
 PATH_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
@@ -368,10 +370,12 @@ class Runner:
         except subprocess.TimeoutExpired as error:
             code, result = "超时", error
         output = (result.stdout or b"").decode("utf-8", "replace").replace("\r\n", "\n")
-        return code, output
+        return code, ANSI.sub("", output)
 
     def report(self, name, number, message, output=""):
-        tail = "\n".join(squash(line) for line in output.splitlines() if line.strip())[-400:]
+        # 最后一行放在最前面：CI 的提示只显示开头 200 个字
+        lines = [squash(line) for line in output.splitlines() if line.strip()]
+        tail = " ‖ ".join(lines[-3:][::-1])[-240:]
         self.problems.append("%s:%d: %s%s" % (name, number, message, "。输出的最后几行：" + tail if tail else ""))
 
     def run_commands(self, name, start, body, current):
