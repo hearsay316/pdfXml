@@ -10,8 +10,11 @@ homepage = "https://github.com/hearsay316/pdfXml.git"
 documentation = "https://docs.rs/pdfxml"
 keywords = ["pdf", "xfdf", "annotation"]
 categories = ["parser-implementations"]
+# include 的匹配优先于 .gitignore：没被 git 跟踪的文件只要匹配上，也会进包。
+# 所以这里不用通配符，把要带的样例一个个写出来。
 # 开头的斜杠表示只匹配根目录下的文件。不写的话，子目录里同名的文件也会进包，
 # 比如 tools/webviewer-check/node_modules 里各个包自带的 README.md。
+# examples/samples/ 里的大样例只放在仓库里，不进包。
 include = [
     "/Cargo.toml",
     "/README.md",
@@ -20,8 +23,10 @@ include = [
     "src/**/*.rs",
     "tests/**/*.rs",
     "tests/fixtures/**/*",
-    "examples/**/*.xfdf",
-    "examples/**/*.xml"
+    "/examples/minimal.xfdf",
+    "/examples/sample.xfdf",
+    "/examples/interactive.xfdf",
+    "/examples/advanced-annotations.xfdf",
 ]
 
 [workspace]

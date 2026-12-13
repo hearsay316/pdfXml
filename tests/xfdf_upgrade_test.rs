@@ -529,13 +529,30 @@ fn rich_text_is_preserved_in_pdf_rc_without_claiming_styled_rendering() {
 
 #[test]
 fn repository_samples_remain_parseable_and_round_trip() {
-    for xml in [
-        include_str!("../examples/minimal.xfdf"),
-        include_str!("../examples/sample.xfdf"),
-        include_str!("../examples/samples/word-report-annotations.xml"),
-    ] {
-        let original = XfdfDocument::parse_with_report(xml).unwrap().document;
-        assert!(!original.annotations.is_empty());
+    let mut samples = vec![
+        (
+            "minimal.xfdf",
+            include_str!("../examples/minimal.xfdf").to_string(),
+        ),
+        (
+            "sample.xfdf",
+            include_str!("../examples/sample.xfdf").to_string(),
+        ),
+    ];
+    // 大样例只在仓库里，不随 crate 发布。从发布包里运行测试时找不到它，就只测上面两个。
+    let large = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples/samples/word-report-annotations.xml");
+    match fs::read_to_string(&large) {
+        Ok(xml) => samples.push(("word-report-annotations.xml", xml)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("读取样例 {} 失败: {error}", large.display()),
+    }
+
+    for (name, xml) in samples {
+        let original = XfdfDocument::parse_with_report(&xml)
+            .unwrap_or_else(|error| panic!("{name} 解析失败: {error}"))
+            .document;
+        assert!(!original.annotations.is_empty(), "{name} 没有解析出注释");
         let output = original.to_xfdf_string().unwrap();
         let reread = XfdfDocument::parse(&output).unwrap();
         assert_eq!(reread.annotations.len(), original.annotations.len());
