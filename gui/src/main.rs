@@ -1,19 +1,21 @@
-// Build as a Windows GUI application so launching the exe does not open a
-// console window. Logs are written to a file instead (see init_logging).
+// 在 Windows 上编成不带控制台窗口的程序：双击启动时不会多出一个黑色的窗口。
+// 日志写进文件，见下面的 init_logging。
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-mod app;
+mod actions;
 mod service;
+mod state;
+mod view;
 
-use app::PdfXmlGuiApp;
 use gpui_kit::*;
+use state::PdfXmlGuiApp;
 use std::io::Write;
 
 fn init_logging() {
     let mut builder = env_logger::Builder::from_default_env();
     builder.filter_level(log::LevelFilter::Info);
 
-    // Resolve to a writable location; fall back to stderr when unavailable.
+    // 日志写进系统临时目录；写不进去时改写到标准错误输出。
     let log_path = std::env::temp_dir().join("pdfxml-gui.log");
     match std::fs::File::create(&log_path) {
         Ok(file) => {
@@ -24,7 +26,7 @@ fn init_logging() {
         }
     }
     let _ = builder.try_init();
-    // Keep the path visible for users who need to inspect logs.
+    // 每次启动都在日志里留一行，分得清是哪一次启动的。
     if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&log_path) {
         let _ = writeln!(file, "=== pdfxml-gui started ===");
     }
@@ -59,6 +61,6 @@ fn main() {
             cx,
             |window, cx| cx.new(|cx| PdfXmlGuiApp::new(window, cx)),
         )
-        .expect("Failed to open window");
+        .expect("打不开窗口");
     });
 }

@@ -69,6 +69,51 @@ pub fn suggest_output_path(input: impl AsRef<Path>, mode: ConversionMode) -> Pat
     path
 }
 
+// 输出文件放在 `dir` 里，文件名照着输入文件的名字推出来。没有输入时叫 output.pdf 或 output.xfdf。
+pub fn output_file_path(mode: ConversionMode, input: Option<&str>, dir: &str) -> PathBuf {
+    let name = input
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| suggest_output_path(Path::new(s), mode))
+        .and_then(|p| p.file_name().map(|n| n.to_os_string()))
+        .unwrap_or_else(|| {
+            std::ffi::OsString::from(match mode {
+                ConversionMode::XfdfToPdf => "output.pdf",
+                ConversionMode::PdfToXfdf => "output.xfdf",
+            })
+        });
+    Path::new(dir).join(name)
+}
+
+// Windows 上，PDF 阅读器打开着的文件不能覆盖。先试着以写方式打开输出文件，
+// 打不开就把原因告诉用户，而不是等到导出的时候在很深的地方报一个 “os error 5”。
+pub fn check_output_writable(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    match std::fs::OpenOptions::new().write(true).open(path) {
+        Ok(_) => Ok(()),
+        Err(e) => Err(format!(
+            "输出文件不可写，可能正被 PDF 阅读器占用。请关闭该文件后重试：{}（{}）",
+            path.display(),
+            e
+        )),
+    }
+}
+
+// 推出来的输出文件和源 PDF 是同一个时，换一个名字，不覆盖源文件。
+pub fn avoid_overwriting(output: PathBuf, target: &Path) -> PathBuf {
+    if output == target {
+        let stem = output
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("output");
+        let ext = output.extension().and_then(|s| s.to_str()).unwrap_or("pdf");
+        output.with_file_name(format!("{stem}_annotated.{ext}"))
+    } else {
+        output
+    }
+}
+
 pub fn load_annotation_overview(
     mode: ConversionMode,
     input_path: impl AsRef<Path>,
@@ -239,6 +284,30 @@ mod tests {
 
         assert!(overview.total_annotations >= 1);
         assert_eq!(overview.rows.len(), overview.total_annotations);
+    }
+
+    #[test]
+    fn output_name_falls_back_when_there_is_no_input() {
+        let output = output_file_path(ConversionMode::PdfToXfdf, None, "out");
+        assert_eq!(output, Path::new("out").join("output.xfdf"));
+        let output = output_file_path(ConversionMode::XfdfToPdf, Some("notes.xfdf"), "out");
+        assert_eq!(output, Path::new("out").join("notes.pdf"));
+    }
+
+    #[test]
+    fn output_never_overwrites_the_source_pdf() {
+        let source = Path::new("docs").join("report.pdf");
+        let moved = avoid_overwriting(source.clone(), &source);
+        assert_eq!(moved, Path::new("docs").join("report_annotated.pdf"));
+
+        let other = Path::new("out").join("report.pdf");
+        assert_eq!(avoid_overwriting(other.clone(), &source), other);
+    }
+
+    #[test]
+    fn a_missing_output_file_counts_as_writable() {
+        let missing = std::env::temp_dir().join("pdfxml-gui-test-no-such-file.pdf");
+        assert_eq!(check_output_writable(&missing), Ok(()));
     }
 
     #[test]
