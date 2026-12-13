@@ -143,8 +143,8 @@ fn push_base_attrs(
         .filter(|(key, value)| {
             !key.starts_with("_xml:")
                 && !is_internal_extra_key(key)
-                && (!XfdfDocument::is_known_attr(annotation_type, key)
-                    || !XfdfDocument::is_consumed(annotation_type, key, value))
+                && (!is_known_attr(annotation_type, key)
+                    || !is_consumed(annotation_type, key, value))
         })
         .collect::<Vec<_>>();
     extra.sort_by(|a, b| a.0.cmp(b.0));
@@ -385,7 +385,7 @@ pub(super) fn annotation_to_xfdf_element(
     }
     if let Some(rich) = annotation.base().extra.get("contents-richtext") {
         let wrapped = format!("<fragment>{rich}</fragment>");
-        let payload = if parser::read_xml(&wrapped, &XfdfParseOptions::default()).is_ok() {
+        let payload = if parser::check_xml(&wrapped, &XfdfParseOptions::default()).is_ok() {
             rich.clone()
         } else {
             format!("<![CDATA[{}]]>", rich.replace("]]>", "]]]]><![CDATA[>"))
