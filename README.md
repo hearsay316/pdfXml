@@ -29,7 +29,7 @@ pdfxml 能做三件事：
 pdfxml 的做法以 Apryse WebViewer 12.2.1 为准。
 WebViewer 是 Apryse 公司做的网页版 PDF 阅读器。
 
-![一篇论文的第一页，上面有高亮、下划线、手绘的线和几段文字](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/images/annotated-paper.png?raw=true)
+![一篇论文的第一页，上面有高亮、下划线、手绘的线和几段文字](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/images/annotated-paper.png?raw=true)
 
 上图是把 327 条注释合并进一篇论文以后的样子。
 
@@ -73,7 +73,7 @@ WebViewer 是 Apryse 公司做的网页版 PDF 阅读器。
 | 把 PDF 里的注释读出来，存成 XFDF 文件 | 读出附件、声音、涂黑这三类注释 |
 | 便签、高亮、自由文本、图形、墨迹、图章、链接等 16 种注释 | 自由文本的富文本排版，文字按纯文本画 |
 
-每种注释支持到什么程度，见[支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md)。
+每种注释支持到什么程度，见[支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.1/ANNOTATION_SUPPORT.md)。
 
 ### 两个包
 
@@ -86,26 +86,26 @@ pdfxml 分成两个包。
 
 ```toml
 [dependencies]
-pdfxml = "0.3.0"
+pdfxml = "0.3.1"
 ```
 
 ### 更多文档
 
-- [快速上手](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/quickstart.md)：从安装到三个方向各转一次，再到调用库的第一个程序
-- [命令行手册](https://github.com/hearsay316/pdfXml/blob/0.3.0/cli/README.md)：每个任务怎么做，每个参数是什么意思，常见的报错
-- [使用指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/SDK_GUIDE.md)：在自己的程序里调用库
-- [支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md)：每种注释支持到什么程度，哪些内容还不支持
-- [和 WebViewer 互通](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer.md)：照着 WebViewer 的哪些规则做，哪里不一样
-- [升级与迁移](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/upgrading.md)：每个版本改了什么，代码要怎么改
-- [开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md)：怎么编译、怎么跑测试、怎么发版
-- [样例说明](https://github.com/hearsay316/pdfXml/blob/0.3.0/examples/README.md)：仓库里的样例文件和示例程序
+- [快速上手](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/quickstart.md)：从安装到三个方向各转一次，再到调用库的第一个程序
+- [命令行手册](https://github.com/hearsay316/pdfXml/blob/0.3.1/cli/README.md)：每个任务怎么做，每个参数是什么意思，常见的报错
+- [使用指南](https://github.com/hearsay316/pdfXml/blob/0.3.1/SDK_GUIDE.md)：在自己的程序里调用库
+- [支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.1/ANNOTATION_SUPPORT.md)：每种注释支持到什么程度，哪些内容还不支持
+- [和 WebViewer 互通](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/webviewer.md)：照着 WebViewer 的哪些规则做，哪里不一样
+- [升级与迁移](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/upgrading.md)：每个版本改了什么，代码要怎么改
+- [开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/develop.md)：怎么编译、怎么跑测试、怎么发版
+- [样例说明](https://github.com/hearsay316/pdfXml/blob/0.3.1/examples/README.md)：仓库里的样例文件和示例程序
 - [API 文档](https://docs.rs/pdfxml)
 
 ### 参与开发
 
-想改代码，或者想发一个新版本，看[开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md)。它写了目录结构、怎么编和怎么测、改完要做哪些检查、怎么发版。
+想改代码，或者想发一个新版本，看[开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/develop.md)。它写了目录结构、怎么编和怎么测、改完要做哪些检查、怎么发版。
 
-和 WebViewer 互通还剩几个阶段没做。写在[后续计划](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer-plan.md)里。
+和 WebViewer 互通还剩几个阶段没做。写在[后续计划](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/webviewer-plan.md)里。
 
 ### 许可证
 
@@ -142,7 +142,7 @@ pdfxml does three things:
 pdfxml follows the behaviour of Apryse WebViewer 12.2.1.
 WebViewer is a PDF viewer for web pages, made by Apryse.
 
-![The first page of a paper with highlights, underlines, drawn lines and a few text boxes](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/images/annotated-paper.png?raw=true)
+![The first page of a paper with highlights, underlines, drawn lines and a few text boxes](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/images/annotated-paper.png?raw=true)
 
 The picture shows a paper after 327 annotations were merged into it.
 
@@ -184,7 +184,7 @@ They say that the file was exported and that it holds 12 annotations. Lines mark
 | Read the annotations of a PDF and save them as XFDF | Read file attachments, sounds and redactions |
 | 16 annotation types: sticky notes, highlights, free text, shapes, ink, stamps, links and more | Lay out rich text: free text is drawn as plain text |
 
-The details are in the support list, which is written in Chinese: [ANNOTATION_SUPPORT.md](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md).
+The details are in the support list, which is written in Chinese: [ANNOTATION_SUPPORT.md](https://github.com/hearsay316/pdfXml/blob/0.3.1/ANNOTATION_SUPPORT.md).
 
 ### Two packages
 
@@ -195,28 +195,28 @@ To use the library, add this to `Cargo.toml`:
 
 ```toml
 [dependencies]
-pdfxml = "0.3.0"
+pdfxml = "0.3.1"
 ```
 
 ### More documentation
 
 The documents below are written in Chinese.
 
-- [Quick start](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/quickstart.md)
-- [Command-line manual](https://github.com/hearsay316/pdfXml/blob/0.3.0/cli/README.md)
-- [Guide to the library](https://github.com/hearsay316/pdfXml/blob/0.3.0/SDK_GUIDE.md)
-- [Support list](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md)
-- [Interoperability with WebViewer](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer.md)
-- [Upgrading](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/upgrading.md)
-- [Developer guide](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md)
-- [Samples and example programs](https://github.com/hearsay316/pdfXml/blob/0.3.0/examples/README.md)
+- [Quick start](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/quickstart.md)
+- [Command-line manual](https://github.com/hearsay316/pdfXml/blob/0.3.1/cli/README.md)
+- [Guide to the library](https://github.com/hearsay316/pdfXml/blob/0.3.1/SDK_GUIDE.md)
+- [Support list](https://github.com/hearsay316/pdfXml/blob/0.3.1/ANNOTATION_SUPPORT.md)
+- [Interoperability with WebViewer](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/webviewer.md)
+- [Upgrading](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/upgrading.md)
+- [Developer guide](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/develop.md)
+- [Samples and example programs](https://github.com/hearsay316/pdfXml/blob/0.3.1/examples/README.md)
 - [API documentation](https://docs.rs/pdfxml)
 
 ### Contributing
 
-To change the code or to publish a new release, read the developer guide. It is written in Chinese: [docs/develop.md](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md).
+To change the code or to publish a new release, read the developer guide. It is written in Chinese: [docs/develop.md](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/develop.md).
 
-A few stages of the WebViewer work are still open. They are listed in the follow-up plan, also in Chinese: [docs/webviewer-plan.md](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer-plan.md).
+A few stages of the WebViewer work are still open. They are listed in the follow-up plan, also in Chinese: [docs/webviewer-plan.md](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/webviewer-plan.md).
 
 ### Licence
 

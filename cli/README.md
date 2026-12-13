@@ -12,7 +12,7 @@
 更新：2026-12-13。
 
 命令行工具的名字是 `pdfxml`，安装用的包名是 `pdfxml-cli`。
-第一次用，先照着[快速上手](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/quickstart.md)走一遍。
+第一次用，先照着[快速上手](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/quickstart.md)走一遍。
 
 ### 安装
 
@@ -32,7 +32,7 @@
    pdfxml --version
    ```
 
-   打印出 `pdfxml 0.3.0` 这样的版本号，就是装好了。
+   打印出 `pdfxml 0.3.1` 这样的版本号，就是装好了。
 
 想用仓库里最新的代码，先下载仓库，再从源码安装：
 
@@ -308,7 +308,7 @@ Applies to: 0.3.0 and later.
 Updated: 2026-12-13.
 
 The command is called `pdfxml`. The package you install is `pdfxml-cli`.
-If this is your first time, follow the [quick start](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/quickstart.md) once. It is written in Chinese.
+If this is your first time, follow the [quick start](https://github.com/hearsay316/pdfXml/blob/0.3.1/docs/quickstart.md) once. It is written in Chinese.
 The messages of the tool are in Chinese too. This manual quotes them as they are.
 
 ### Install
@@ -329,7 +329,7 @@ The messages of the tool are in Chinese too. This manual quotes them as they are
    pdfxml --version
    ```
 
-   If it prints a version such as `pdfxml 0.3.0`, the tool is installed.
+   If it prints a version such as `pdfxml 0.3.1`, the tool is installed.
 
 To use the latest code in the repository, download the repository and install the tool from the source:
 

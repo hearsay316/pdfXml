@@ -19,7 +19,7 @@
 
 ```toml
 [dependencies]
-pdfxml = "0.3.0"
+pdfxml = "0.3.1"
 ```
 
 也可以运行 `cargo add pdfxml`。库要求 Rust 1.89 或更新的版本。

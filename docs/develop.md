@@ -96,7 +96,7 @@ pdfXml/
 cargo test -p pdfxml -p pdfxml-cli
 ```
 
-0.3.0 的源码一共 172 个测试。库里有 15 个单元测试、110 个集成测试和 34 个文档测试。命令行工具有 13 个。最后一行是：
+0.3.1 的源码一共 172 个测试。库里有 15 个单元测试、110 个集成测试和 34 个文档测试。命令行工具有 13 个。最后一行是：
 
 ```text
 test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in …
