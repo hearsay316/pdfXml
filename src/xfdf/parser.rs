@@ -1,5 +1,6 @@
 //! 有上限的 XML 解析和 XFDF 结构校验。不加载外部实体，也不访问任何外部资源。
 use super::*;
+use quick_xml::escape::EscapeError;
 use quick_xml::events::Event;
 use quick_xml::NsReader;
 use std::collections::{BTreeMap, BTreeSet};
@@ -237,6 +238,27 @@ fn append_node(stack: &mut [XmlNode], root: &mut Option<XmlNode>, node: XmlNode)
     Ok(())
 }
 
+// 把实体（`&amp;`、`&#x41;` 这类）还原成字符。只还原实体，不改动空白：
+// 属性值里的制表符和换行保持原样。
+// `base` 是这段文本在它所在的文本块里的起始字节。报错里的位置按整个文本块算，要加上它。
+fn unescape(raw: &str, base: usize) -> Result<String> {
+    let text = quick_xml::escape::unescape(raw).map_err(|error| shift_escape_error(error, base))?;
+    Ok(text.into_owned())
+}
+
+// quick-xml 报的位置是相对这次传进去的字符串的。这里传的只是文本块里的一段，补上它在文本块里的偏移。
+fn shift_escape_error(error: EscapeError, base: usize) -> quick_xml::Error {
+    let shift = |range: std::ops::Range<usize>| (range.start + base)..(range.end + base);
+    match error {
+        EscapeError::UnrecognizedEntity(range, name) => {
+            EscapeError::UnrecognizedEntity(shift(range), name)
+        }
+        EscapeError::UnterminatedEntity(range) => EscapeError::UnterminatedEntity(shift(range)),
+        other => other,
+    }
+    .into()
+}
+
 /// 把 XML 读成一棵节点树，并按选项限制输入大小、节点数量和嵌套深度。
 ///
 /// 序列化（`to_xfdf_string`）也用它来复查自己的输出，
@@ -256,10 +278,15 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
     let mut root = None;
     let mut node_count = 0usize;
     let mut saw_declaration = false;
+    // 当前文本块里，这一条之前已经读过的字节数，只用来说明报错的位置。
+    let mut text_run = 0usize;
     loop {
         let offset = reader.buffer_position();
-        let decoder = reader.decoder();
         let event = reader.read_event()?;
+        // 文本和实体引用连在一起算一个文本块；遇到标签、CDATA 这些就从头算。
+        if !matches!(event, Event::Text(_) | Event::GeneralRef(_)) {
+            text_run = 0;
+        }
         match event {
             Event::Start(ref element) | Event::Empty(ref element) => {
                 node_count += 1;
@@ -273,11 +300,11 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
                     .unwrap_or_default();
                 for attr in element.attributes() {
                     let attr = attr.map_err(|error| invalid(format!("非法 XML 属性: {error}")))?;
-                    let key = decoder.decode(attr.key.as_ref())?.into_owned();
-                    if attr.value.as_ref().contains(&b'<') {
+                    let key = attr.key.as_ref().to_string();
+                    if attr.value.contains('<') {
                         return Err(invalid("XML 属性值不能包含未转义的 <"));
                     }
-                    let value = attr.decode_and_unescape_value(decoder)?.into_owned();
+                    let value = unescape(&attr.value, 0)?;
                     check_xml_chars(&value)?;
                     if key == "xmlns" || key.starts_with("xmlns:") {
                         validate_namespace_binding(&key, &value)?;
@@ -295,7 +322,7 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
                         return Err(invalid(format!("命名空间解析后重复的 XML 属性: {key}")));
                     }
                 }
-                let name = decoder.decode(element.name().as_ref())?.into_owned();
+                let name = element.name().as_ref().to_string();
                 let (namespace, local) = expanded_name(&name, &namespaces, false)?;
                 let node = XmlNode {
                     name,
@@ -317,10 +344,12 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
                 append_node(&mut stack, &mut root, node)?;
             }
             Event::Text(text) => {
-                if text.as_ref().windows(3).any(|w| w == b"]]>") {
+                if text.contains("]]>") {
                     return Err(invalid("普通 XML 文本不能包含 ]]>"));
                 }
-                let text = text.unescape()?.into_owned();
+                let raw_len = text.len();
+                let text = unescape(&text, text_run)?;
+                text_run += raw_len;
                 check_xml_chars(&text)?;
                 if let Some(node) = stack.last_mut() {
                     node.children.push(XmlPart::Text(text));
@@ -328,8 +357,21 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
                     return Err(invalid("根元素外出现文本"));
                 }
             }
+            Event::GeneralRef(reference) => {
+                // quick-xml 把文本里的实体引用（`&amp;`、`&#x41;`）当成单独的事件，不夹在文本里。
+                // 还原成字符，和前后的文本拼在一起。
+                let raw_len = reference.len() + 2;
+                let text = unescape(&format!("&{};", reference.as_ref()), text_run)?;
+                text_run += raw_len;
+                check_xml_chars(&text)?;
+                if let Some(node) = stack.last_mut() {
+                    node.children.push(XmlPart::Text(text));
+                } else {
+                    return Err(invalid("根元素外出现文本"));
+                }
+            }
             Event::CData(text) => {
-                let text = decoder.decode(text.as_ref())?.into_owned();
+                let text = text.into_inner().into_owned();
                 if let Some(node) = stack.last_mut() {
                     node.children.push(XmlPart::Text(text));
                 } else {
@@ -342,13 +384,14 @@ pub(super) fn read_xml(xml: &str, options: &XfdfParseOptions) -> Result<XmlNode>
                     return Err(invalid("XML 声明只能在文档开头出现一次"));
                 }
                 saw_declaration = true;
-                if declaration.version()?.as_ref() != b"1.0" {
+                if declaration.version()?.as_ref() != "1.0" {
                     return Err(invalid("当前只支持 XML 1.0"));
                 }
                 if let Some(encoding) = declaration.encoding() {
-                    let encoding = encoding.map_err(PdfXmlError::XmlParse)?;
-                    if !encoding.eq_ignore_ascii_case(b"UTF-8")
-                        && !encoding.eq_ignore_ascii_case(b"UTF8")
+                    // encoding 写错时 quick-xml 报的是 AttrError，转成 quick_xml::Error，归到 XmlParse。
+                    let encoding = encoding.map_err(quick_xml::Error::from)?;
+                    if !encoding.eq_ignore_ascii_case("UTF-8")
+                        && !encoding.eq_ignore_ascii_case("UTF8")
                     {
                         return Err(invalid("字符串解析仅支持 UTF-8；请先将源文件转码为 UTF-8"));
                     }
