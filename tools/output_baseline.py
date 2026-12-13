@@ -119,7 +119,7 @@ def header(executable):
         tool = "?"
     font = os.environ.get("PDFXML_CJK_FONT") or "未设置"
     return [
-        "# pdfxml 输出基线。由 tools/output-baseline.py collect 生成，不要手工改。",
+        "# pdfxml 输出基线。由 tools/output_baseline.py collect 生成，不要手工改。",
         "# 平台: %s %s | 工具: %s | 生成日期: %s | 环境变量 PDFXML_CJK_FONT: %s" % (
             platform.system(), platform.machine(), tool, datetime.date.today().isoformat(), font),
         "# 每行是：方向 | 输入 | 要合并进去的 PDF | 命令行工具的退出码 | 输出文件的 SHA-256",

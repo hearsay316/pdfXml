@@ -286,7 +286,7 @@ pdfXml/
 | 批次 | 状态 |
 |---|---|
 | 1 | 做完（2026-12-13）。停止跟踪 16 个文件：`.idea/` 6 个、`.workbuddy/` 2 个、调试产物 4 个、大样例 4 个。文件都留在本机。`.gitignore` 重写，删掉空目录 `benches/` 和 `out/`。被跟踪的文件从 83 个变成 67 个。核对过不影响回归测试：测试和源码只打开 4 个样例文件（`sample.xfdf`、`interactive.xfidf`、`minimal.xfdf`、`index.xml`）和 `tests/fixtures/` 里的文件，都在仓库里；从只有被跟踪文件的干净克隆跑 `cargo test --workspace`，161 个全过。移出的 4 个里两个是重复的（哈希相同），一个是没人引用的旧输出，一个不是样例 |
-| 2 | 做完（2026-12-13），CI 还在调。一次性格式化 `b4b1c3b`；clippy 0 条警告 `55fa421`；验证脚本和输出基线进 `tools/`（`383e28e`）；CI 的工作流 `16190eb`。`cargo fmt --check` 0 处，`cargo clippy --workspace --all-targets -- -D warnings` 通过 |
+| 2 | 做完（2026-12-13）。一次性格式化 `b4b1c3b`；clippy 0 条警告 `55fa421`；验证脚本和输出基线进 `tools/`（`383e28e`）；CI 的工作流 `16190eb`。CI 第一次运行有 4 个任务失败：`tools/README.md` 代码段里有 1 处弯引号；基线脚本在 Linux 和 macOS 上按工作目录解析了可执行文件的相对路径，找不到程序；Windows 上拿 CI 机器的输出和本机的基线比，中文字体不同，对不上。前三处改在 `7cc1963`，最后一处是把 CI 里那一步去掉（`dd0fd35`），只在同一台机器上比基线。第二次运行 14 个任务全部通过。`cargo fmt --check` 0 处，`cargo clippy --workspace --all-targets -- -D warnings` 通过 |
 | 3 | 做完（2026-12-13）。三个修复和发布说明已经随 0.2.1 发布；6 条黑底样例的 `color` 去掉了，输出基线跟着重做。35 行里有 6 行变了，都是这三个样例自己的 |
 | 4 | 做完。0.2.1 在 2026-12-13 发布（标签 `0.2.1`，提交 `7950e10`） |
 
@@ -332,7 +332,7 @@ pdfXml/
 - 改到解析的升级，比如 `quick-xml`：再加一遍 88 个解析探针，新旧两版的结果对比。
 - 改到 PDF 写法的升级，比如 `lopdf`：输出一定会变，逐字节对比没有意义。改为逐条比较注释的字典和外观流，再用 poppler 渲染对比，最后在 WebViewer 里读一遍。
 
-这三种办法用到的脚本都写好了，在系统临时目录里。批次 2 把它们移进 `tools/`。
+这三种办法用到的脚本已经进 `tools/`（批次 2）：`output_baseline.py`、`compare_parsers.py`、`compare_pdfs.py`，用法见 `tools/README.md`。
 
 ## 6. 需要你定的事
 
