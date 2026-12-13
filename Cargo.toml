@@ -1,6 +1,6 @@
 # 三个 crate 共用的设置。改版本号只改这里一处。
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/hearsay316/pdfXml.git"
@@ -45,7 +45,7 @@ members = [".", "cli", "gui"]
 # 图形界面和命令行都依赖根目录的库。发新版时，这里的版本要求要跟着上面的 version 一起改；
 # cargo package 要求依赖写明版本，不写的话打包会失败。
 [workspace.dependencies]
-pdfxml = { path = ".", version = "0.2.1" }
+pdfxml = { path = ".", version = "0.3.0" }
 
 [dependencies]
 # XML 解析

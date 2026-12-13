@@ -3,7 +3,7 @@
 把 PDF 里的注释单独存成文件，或者把这样的文件合并回 PDF。
 
 给谁看：第一次来的人。
-适用版本：0.2.1 及以后。
+适用版本：0.3.0 及以后。
 更新：2026-12-13。
 
 ## 它能做什么
@@ -23,7 +23,7 @@ pdfxml 能做三件事：
 pdfxml 的做法以 Apryse WebViewer 12.2.1 为准。
 WebViewer 是 Apryse 公司做的网页版 PDF 阅读器。
 
-![一篇论文的第一页，上面有高亮、下划线、手绘的线和几段文字](docs/images/annotated-paper.png)
+![一篇论文的第一页，上面有高亮、下划线、手绘的线和几段文字](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/images/annotated-paper.png?raw=true)
 
 上图是把 327 条注释合并进一篇论文以后的样子。
 
@@ -67,7 +67,7 @@ WebViewer 是 Apryse 公司做的网页版 PDF 阅读器。
 | 把 PDF 里的注释读出来，存成 XFDF 文件 | 读出附件、声音、涂黑这三类注释 |
 | 便签、高亮、自由文本、图形、墨迹、图章、链接等 16 种注释 | 自由文本的富文本排版，文字按纯文本画 |
 
-每种注释支持到什么程度，见[支持清单](ANNOTATION_SUPPORT.md)。
+每种注释支持到什么程度，见[支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md)。
 
 ## 两个包
 
@@ -80,27 +80,27 @@ pdfxml 分成两个包。
 
 ```toml
 [dependencies]
-pdfxml = "0.2.1"
+pdfxml = "0.3.0"
 ```
 
 ## 更多文档
 
-- [快速上手](docs/quickstart.md)：从安装到三个方向各转一次，再到调用库的第一个程序
-- [命令行手册](cli/README.md)：每个任务怎么做，每个参数是什么意思，常见的报错
-- [使用指南](SDK_GUIDE.md)：在自己的程序里调用库
-- [支持清单](ANNOTATION_SUPPORT.md)：每种注释支持到什么程度，哪些内容还不支持
-- [和 WebViewer 互通](docs/webviewer.md)：照着 WebViewer 的哪些规则做，哪里不一样
-- [升级与迁移](docs/upgrading.md)：每个版本改了什么，代码要怎么改
-- [开发指南](docs/develop.md)：怎么编译、怎么跑测试、怎么发版
-- [样例说明](examples/README.md)：仓库里的样例文件和示例程序
+- [快速上手](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/quickstart.md)：从安装到三个方向各转一次，再到调用库的第一个程序
+- [命令行手册](https://github.com/hearsay316/pdfXml/blob/0.3.0/cli/README.md)：每个任务怎么做，每个参数是什么意思，常见的报错
+- [使用指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/SDK_GUIDE.md)：在自己的程序里调用库
+- [支持清单](https://github.com/hearsay316/pdfXml/blob/0.3.0/ANNOTATION_SUPPORT.md)：每种注释支持到什么程度，哪些内容还不支持
+- [和 WebViewer 互通](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer.md)：照着 WebViewer 的哪些规则做，哪里不一样
+- [升级与迁移](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/upgrading.md)：每个版本改了什么，代码要怎么改
+- [开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md)：怎么编译、怎么跑测试、怎么发版
+- [样例说明](https://github.com/hearsay316/pdfXml/blob/0.3.0/examples/README.md)：仓库里的样例文件和示例程序
 - [API 文档](https://docs.rs/pdfxml)
-- [English](README.en.md)
+- [English](https://github.com/hearsay316/pdfXml/blob/0.3.0/README.en.md)
 
 ## 参与开发
 
-想改代码，或者想发一个新版本，看[开发指南](docs/develop.md)。它写了目录结构、怎么编和怎么测、改完要做哪些检查、怎么发版。
+想改代码，或者想发一个新版本，看[开发指南](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/develop.md)。它写了目录结构、怎么编和怎么测、改完要做哪些检查、怎么发版。
 
-和 WebViewer 互通还剩几个阶段没做。写在[后续计划](docs/webviewer-plan.md)里。
+和 WebViewer 互通还剩几个阶段没做。写在[后续计划](https://github.com/hearsay316/pdfXml/blob/0.3.0/docs/webviewer-plan.md)里。
 
 ## 许可证
 

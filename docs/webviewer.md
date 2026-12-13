@@ -2,7 +2,7 @@
 
 给谁看：要和 Apryse WebViewer 互换注释文件的人。
 读完你能知道：pdfxml 照着 WebViewer 的哪些规则做。哪里和它不一样，怎么自己验证一遍。
-适用版本：0.2.1 及以后。
+适用版本：0.3.0 及以后。
 更新：2026-12-13。
 
 WebViewer 是 Apryse 公司做的网页版 PDF 阅读器。pdfxml 以 WebViewer 12.2.1 为准，目标是两个方向的文件都能互换：
