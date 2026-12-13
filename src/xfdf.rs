@@ -30,17 +30,13 @@ pub const XFDF_NAMESPACE: &str = "http://ns.adobe.com/xfdf/";
 use std::collections::HashMap;
 
 // 正则表达式缓存 - 用于富文本解析
-static HTML_BREAKS_PATTERN: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?is)<\s*br\s*/?\s*>").unwrap()
-});
+static HTML_BREAKS_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?is)<\s*br\s*/?\s*>").unwrap());
 
-static HTML_BLOCKS_PATTERN: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?is)</\s*(p|div|li|tr|h[1-6])\s*>").unwrap()
-});
+static HTML_BLOCKS_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?is)</\s*(p|div|li|tr|h[1-6])\s*>").unwrap());
 
-static HTML_TAGS_PATTERN: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?is)<[^>]+>").unwrap()
-});
+static HTML_TAGS_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?is)<[^>]+>").unwrap());
 
 /// 把 `&#x8FD8;` / `&#24584;` 这类数字字符引用还原成真实字符。
 fn decode_numeric_entities(input: &str) -> String {
@@ -85,9 +81,7 @@ fn decode_numeric_entities(input: &str) -> String {
 fn extract_plain_text_from_richtext(input: &str) -> String {
     // 有些 XFDF 会把内容放在富文本里，里面带 HTML 标签。
     // 这里尽量保留换行/段落语义，再做基础实体解码。
-    let normalized_breaks = HTML_BREAKS_PATTERN
-        .replace_all(input, "\n")
-        .to_string();
+    let normalized_breaks = HTML_BREAKS_PATTERN.replace_all(input, "\n").to_string();
     let normalized_blocks = HTML_BLOCKS_PATTERN
         .replace_all(&normalized_breaks, "\n")
         .to_string();
@@ -129,13 +123,13 @@ fn extract_plain_text_from_richtext(input: &str) -> String {
 pub struct XfdfDocument {
     /// 根元素上的默认命名空间声明。只有等于 [`XFDF_NAMESPACE`] 时才能导出。
     pub xmlns: Option<String>,
-    
+
     /// 表单字段（`<fields>`）。只在 XFDF 往返时保留，导出 PDF 不会填写表单。
     pub fields: Vec<XfdfField>,
-    
+
     /// 注释列表，顺序和文档里的一致。弹窗也在里面，它靠 [`PopupAnnotation::parent_name`] 指向父注释。
     pub annotations: Vec<Annotation>,
-    
+
     /// 根元素上除 `xmlns` 以外的属性，例如 `xml:space`。
     pub metadata: HashMap<String, String>,
 
@@ -203,7 +197,10 @@ pub(crate) fn normalize_vertices(value: &str) -> Option<String> {
         .map(|s| s.parse::<f64>())
         .collect::<std::result::Result<_, _>>()
         .ok()?;
-    if numbers.len() < 4 || !numbers.len().is_multiple_of(2) || numbers.iter().any(|n| !n.is_finite()) {
+    if numbers.len() < 4
+        || !numbers.len().is_multiple_of(2)
+        || numbers.iter().any(|n| !n.is_finite())
+    {
         return None;
     }
     Some(
@@ -449,7 +446,10 @@ pub struct XfdfParseReport {
 impl XfdfField {
     /// 按顺序遍历这个字段的全部值：先是第一个值，再接后续的值。没有值时不产生任何元素。
     pub fn values(&self) -> impl Iterator<Item = &str> {
-        self.value.iter().chain(self.additional_values.iter()).map(String::as_str)
+        self.value
+            .iter()
+            .chain(self.additional_values.iter())
+            .map(String::as_str)
     }
 }
 
@@ -482,7 +482,10 @@ impl XfdfDocument {
         let report = Self::parse_with_report(xml_str)?;
         for diagnostic in &report.diagnostics {
             if diagnostic.severity == XfdfDiagnosticSeverity::Warning {
-                warn!("XFDF {:?} at byte {}: {}", diagnostic.code, diagnostic.byte_offset, diagnostic.message);
+                warn!(
+                    "XFDF {:?} at byte {}: {}",
+                    diagnostic.code, diagnostic.byte_offset, diagnostic.message
+                );
             }
         }
         Ok(report.document)
@@ -529,7 +532,10 @@ impl XfdfDocument {
     /// let error = XfdfDocument::parse_with_options(xml, &strict).unwrap_err();
     /// assert!(error.to_string().contains("link"));
     /// ```
-    pub fn parse_with_options(xml_str: &str, options: &XfdfParseOptions) -> Result<XfdfParseReport> {
+    pub fn parse_with_options(
+        xml_str: &str,
+        options: &XfdfParseOptions,
+    ) -> Result<XfdfParseReport> {
         parser::parse(xml_str, options)
     }
 
@@ -538,15 +544,30 @@ impl XfdfDocument {
     /// 比如 `text`、`highlight`、`square`、`polyline` 都算。
     /// 如果不是这里列出的标签，解析器就不会把它当成注释对象来构建。
     fn is_annotation_tag(tag: &str) -> bool {
-        matches!(tag,
-            "text" | "highlight" | "underline" | "strikeout" | "squiggly" |
-            "freetext" | "square" | "circle" | "line" |
-            "polygon" | "polyline" | "ink" | "stamp" |
-            "caret" | "fileattachment" | "sound" | "link" |
-            "popup" | "widget"
+        matches!(
+            tag,
+            "text"
+                | "highlight"
+                | "underline"
+                | "strikeout"
+                | "squiggly"
+                | "freetext"
+                | "square"
+                | "circle"
+                | "line"
+                | "polygon"
+                | "polyline"
+                | "ink"
+                | "stamp"
+                | "caret"
+                | "fileattachment"
+                | "sound"
+                | "link"
+                | "popup"
+                | "widget"
         )
     }
-    
+
     /// 把“注释类型 + 属性字典 + 文本内容”组装成真正的 `Annotation`。
     ///
     /// 可以把它理解成解析阶段的“最后一道装配工序”。
@@ -566,13 +587,21 @@ impl XfdfDocument {
                 (None, None) => None,
             }
         };
-        let line_ending = |key: &str| attrs.get(key).and_then(|v| LineEndingStyle::from_name(v)).unwrap_or_default();
-        
+        let line_ending = |key: &str| {
+            attrs
+                .get(key)
+                .and_then(|v| LineEndingStyle::from_name(v))
+                .unwrap_or_default()
+        };
+
         Ok(match annotation_type {
             "text" => Annotation::Text(TextAnnotation {
                 base,
                 open: attrs.get("open").map(|v| v == "yes").unwrap_or(false),
-                icon_type: attrs.get("icon").cloned().unwrap_or_else(|| "Note".to_string()),
+                icon_type: attrs
+                    .get("icon")
+                    .cloned()
+                    .unwrap_or_else(|| "Note".to_string()),
             }),
             "highlight" => Annotation::Highlight(HighlightAnnotation {
                 base,
@@ -598,30 +627,38 @@ impl XfdfDocument {
                     base.extra.insert("_width-explicit".into(), "1".into());
                 }
                 Annotation::FreeText(FreeTextAnnotation {
-                base,
-                default_style: attrs.get("defaultstyle").cloned(),
-                default_appearance: attrs.get("defaultappearance").cloned(),
-                text_color: attrs.get("TextColor").cloned(),
-                align: attrs.get("justification")
-                    .and_then(|v| justification_align(v))
-                    .or_else(|| attrs.get("align").and_then(|v| v.parse().ok()))
-                    .unwrap_or(0),
-                callout: attrs.get("callout").and_then(|v| CalloutLine::from_string(v)),
-                fringe: attrs.get("fringe").and_then(|v| Rect::from_string(v)),
-                head_style: line_ending("head"),
-                width: attrs.get("width").and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                    base,
+                    default_style: attrs.get("defaultstyle").cloned(),
+                    default_appearance: attrs.get("defaultappearance").cloned(),
+                    text_color: attrs.get("TextColor").cloned(),
+                    align: attrs
+                        .get("justification")
+                        .and_then(|v| justification_align(v))
+                        .or_else(|| attrs.get("align").and_then(|v| v.parse().ok()))
+                        .unwrap_or(0),
+                    callout: attrs
+                        .get("callout")
+                        .and_then(|v| CalloutLine::from_string(v)),
+                    fringe: attrs.get("fringe").and_then(|v| Rect::from_string(v)),
+                    head_style: line_ending("head"),
+                    width: attrs
+                        .get("width")
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(1.0),
                 })
             }
             "square" => Annotation::Square(SquareAnnotation {
                 base,
-                width: attrs.get("width")
+                width: attrs
+                    .get("width")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1.0),
                 interior_color: interior_color("interiorcolor"),
             }),
             "circle" => Annotation::Circle(CircleAnnotation {
                 base,
-                width: attrs.get("width")
+                width: attrs
+                    .get("width")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1.0),
                 interior_color: interior_color("interiorcolor"),
@@ -632,7 +669,8 @@ impl XfdfDocument {
                 end: attrs.get("end").cloned(),
                 head_style: attrs.get("head").cloned().unwrap_or_default(),
                 tail_style: attrs.get("tail").cloned().unwrap_or_default(),
-                width: attrs.get("width")
+                width: attrs
+                    .get("width")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1.0),
                 interior_color: interior_color("interiorcolor"),
@@ -640,28 +678,43 @@ impl XfdfDocument {
             "polygon" | "polyline" => Annotation::Polygon(PolygonAnnotation {
                 base,
                 // 子元素 <vertices> 优先于属性写法；两种都统一成空格分隔的规范形式。
-                vertices: attrs.get("_vertices")
+                vertices: attrs
+                    .get("_vertices")
                     .or_else(|| attrs.get("vertices"))
                     .and_then(|v| normalize_vertices(v))
                     .or_else(|| attrs.get("vertices").cloned()),
                 is_closed: annotation_type == "polygon",
-                width: attrs.get("width").and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                width: attrs
+                    .get("width")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(1.0),
                 interior_color: interior_color("interiorcolor"),
-                head_style: if annotation_type == "polyline" { line_ending("head") } else { LineEndingStyle::None },
-                tail_style: if annotation_type == "polyline" { line_ending("tail") } else { LineEndingStyle::None },
+                head_style: if annotation_type == "polyline" {
+                    line_ending("head")
+                } else {
+                    LineEndingStyle::None
+                },
+                tail_style: if annotation_type == "polyline" {
+                    line_ending("tail")
+                } else {
+                    LineEndingStyle::None
+                },
             }),
             "ink" => {
                 // 处理 inklist 数据
-                let ink_list_data = attrs.get("_inklist")
+                let ink_list_data = attrs
+                    .get("_inklist")
                     .map(|s| s.split('\x1b').map(String::from).collect())
                     .unwrap_or_default();
                 Annotation::Ink(InkAnnotation {
                     base,
                     ink_list: ink_list_data,
-                    width: attrs.get("width")
+                    width: attrs
+                        .get("width")
                         .and_then(|v| v.parse().ok())
                         .unwrap_or(1.0),
-            })},
+                })
+            }
             "stamp" => Annotation::Stamp(StampAnnotation {
                 base,
                 icon: attrs.get("icon").cloned().unwrap_or_default(),
@@ -672,14 +725,21 @@ impl XfdfDocument {
                 target: None, // 由结构化子元素解析器填写。
                 highlight_mode: parser::highlight_mode(attrs.get("highlight").map(String::as_str))?,
                 coords: attrs.get("coords").cloned(),
-                border_width: attrs.get("width").and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                border_width: attrs
+                    .get("width")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0),
             }),
             "caret" => Annotation::Caret(CaretAnnotation {
                 base,
                 symbol: match attrs.get("symbol").map(String::as_str).unwrap_or("None") {
                     "None" => CaretSymbol::None,
                     "P" => CaretSymbol::P,
-                    other => return Err(PdfXmlError::InvalidXfdfFormat(format!("未知 Caret symbol: {other}"))),
+                    other => {
+                        return Err(PdfXmlError::InvalidXfdfFormat(format!(
+                            "未知 Caret symbol: {other}"
+                        )))
+                    }
                 },
                 fringe: attrs.get("fringe").and_then(|v| Rect::from_string(v)),
             }),
@@ -693,7 +753,7 @@ impl XfdfDocument {
             }
         })
     }
-    
+
     /// 构建注释对象（包含子元素数据）
     fn build_annotation_with_children(
         annotation_type: &str,
@@ -706,10 +766,15 @@ impl XfdfDocument {
     /// 把“零散的字符串属性”整理成统一的基础字段。
     /// 例如 page、rect、title、color 这些，
     /// 不管最终是 Text 还是 Highlight，都会先经过这里。
-    fn build_base(annotation_type: &str, attrs: &HashMap<String, String>, content: &str) -> Result<AnnotationBase> {
+    fn build_base(
+        annotation_type: &str,
+        attrs: &HashMap<String, String>,
+        content: &str,
+    ) -> Result<AnnotationBase> {
         // 没有正文、也没写 <contents> 时，退回到富文本里的纯文本（去掉标签后的结果）。
         let contents = if content.trim().is_empty() && !attrs.contains_key("_contents-present") {
-            attrs.get("contents-richtext")
+            attrs
+                .get("contents-richtext")
                 .map(|rich| extract_plain_text_from_richtext(rich))
                 .filter(|text| !text.trim().is_empty())
                 .or_else(|| (!content.is_empty()).then(|| content.to_string()))
@@ -719,7 +784,8 @@ impl XfdfDocument {
 
         Ok(AnnotationBase {
             name: attrs.get("name").cloned(),
-            page: attrs.get("page")
+            page: attrs
+                .get("page")
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(0),
             rect: attrs.get("rect").and_then(|r| Rect::from_string(r)),
@@ -729,22 +795,32 @@ impl XfdfDocument {
             creation_date: attrs.get("creationdate").cloned(),
             modification_date: attrs.get("date").cloned(),
             color: attrs.get("color").cloned(),
-            opacity: attrs.get("opacity")
+            opacity: attrs
+                .get("opacity")
                 .and_then(|v| v.parse::<f32>().ok())
                 .unwrap_or(1.0),
-            flags: attrs.get("flags")
+            flags: attrs
+                .get("flags")
                 .and_then(|v| parser::parse_flags(v))
                 .unwrap_or_default(),
             intent: attrs.get("intent").or_else(|| attrs.get("IT")).cloned(),
-            border_style: Self::supports_border(annotation_type).then(|| {
-                attrs.get("style").or_else(|| attrs.get("border-style"))
-                    .and_then(|v| BorderStyle::from_name(v))
-            }).flatten(),
-            dashes: Self::supports_border(annotation_type).then(|| {
-                attrs.get("dashes").and_then(|v| parser::parse_dashes(v))
-            }).flatten(),
-            extra: attrs.iter()
-                .filter(|(k, v)| !Self::is_known_attr(annotation_type, k) || !Self::is_consumed(annotation_type, k, v))
+            border_style: Self::supports_border(annotation_type)
+                .then(|| {
+                    attrs
+                        .get("style")
+                        .or_else(|| attrs.get("border-style"))
+                        .and_then(|v| BorderStyle::from_name(v))
+                })
+                .flatten(),
+            dashes: Self::supports_border(annotation_type)
+                .then(|| attrs.get("dashes").and_then(|v| parser::parse_dashes(v)))
+                .flatten(),
+            extra: attrs
+                .iter()
+                .filter(|(k, v)| {
+                    !Self::is_known_attr(annotation_type, k)
+                        || !Self::is_consumed(annotation_type, k, v)
+                })
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
         })
@@ -762,26 +838,64 @@ impl XfdfDocument {
             _ => true,
         }
     }
-    
+
     /// 只消费当前类型实际建模的属性，避免同名扩展被其他类型吞掉。
     fn is_known_attr(annotation_type: &str, key: &str) -> bool {
-        if matches!(key,
-            "name" | "page" | "rect" | "title" | "subject" |
-            "creationdate" | "date" | "color" | "opacity" | "flags" | "intent" | "IT" | "_contents-present" | "_width-explicit"
+        if matches!(
+            key,
+            "name"
+                | "page"
+                | "rect"
+                | "title"
+                | "subject"
+                | "creationdate"
+                | "date"
+                | "color"
+                | "opacity"
+                | "flags"
+                | "intent"
+                | "IT"
+                | "_contents-present"
+                | "_width-explicit"
         ) {
             return true;
         }
-        if Self::supports_border(annotation_type) && matches!(key, "style" | "border-style" | "dashes") {
+        if Self::supports_border(annotation_type)
+            && matches!(key, "style" | "border-style" | "dashes")
+        {
             return true;
         }
         match annotation_type {
             "text" => matches!(key, "open" | "icon"),
             "highlight" | "underline" | "strikeout" | "squiggly" => key == "coords",
-            "freetext" => matches!(key, "defaultstyle" | "defaultappearance" | "TextColor" | "align" | "justification" | "callout" | "fringe" | "head" | "width"),
+            "freetext" => matches!(
+                key,
+                "defaultstyle"
+                    | "defaultappearance"
+                    | "TextColor"
+                    | "align"
+                    | "justification"
+                    | "callout"
+                    | "fringe"
+                    | "head"
+                    | "width"
+            ),
             "square" => matches!(key, "width" | "interior-color" | "interiorcolor"),
             "circle" => matches!(key, "width" | "interior-color" | "interiorcolor"),
-            "line" => matches!(key, "start" | "end" | "head" | "tail" | "width" | "interior-color" | "interiorcolor"),
-            "polygon" | "polyline" => matches!(key, "vertices" | "_vertices" | "width" | "interior-color" | "interiorcolor" | "head" | "tail"),
+            "line" => matches!(
+                key,
+                "start" | "end" | "head" | "tail" | "width" | "interior-color" | "interiorcolor"
+            ),
+            "polygon" | "polyline" => matches!(
+                key,
+                "vertices"
+                    | "_vertices"
+                    | "width"
+                    | "interior-color"
+                    | "interiorcolor"
+                    | "head"
+                    | "tail"
+            ),
             "ink" => matches!(key, "_inklist" | "width"),
             "stamp" => matches!(key, "icon" | "imagedata"),
             "link" => matches!(key, "uri" | "dest" | "highlight" | "coords" | "width"),
@@ -793,7 +907,10 @@ impl XfdfDocument {
 
     /// 边框属性（`style`、`dashes`）只对画线的注释类型有意义；其他类型上同名属性按扩展保留。
     fn supports_border(annotation_type: &str) -> bool {
-        matches!(annotation_type, "freetext" | "square" | "circle" | "line" | "polygon" | "polyline" | "ink" | "link")
+        matches!(
+            annotation_type,
+            "freetext" | "square" | "circle" | "line" | "polygon" | "polyline" | "ink" | "link"
+        )
     }
 
     /// 返回落在某一页上的全部注释，顺序和文档里的一致。`page` 是从 0 开始的页索引。
@@ -817,7 +934,10 @@ impl XfdfDocument {
     /// # Ok::<(), pdfxml::PdfXmlError>(())
     /// ```
     pub fn get_annotations_for_page(&self, page: usize) -> Vec<&Annotation> {
-        self.annotations.iter().filter(|a| a.page() == page).collect()
+        self.annotations
+            .iter()
+            .filter(|a| a.page() == page)
+            .collect()
     }
 
     /// 这份 XFDF 覆盖的页数：注释所在的最大的 `page` 加 1。没有任何注释时返回 `1`。
@@ -884,26 +1004,43 @@ impl XfdfDocument {
     /// ```
     pub fn to_xfdf_string(&self) -> Result<String> {
         if self.xmlns.as_deref().is_some_and(|ns| ns != XFDF_NAMESPACE) {
-            return Err(PdfXmlError::InvalidXfdfFormat("不支持的 XFDF 命名空间".into()));
+            return Err(PdfXmlError::InvalidXfdfFormat(
+                "不支持的 XFDF 命名空间".into(),
+            ));
         }
         let mut root_attrs = vec![("xmlns".into(), XFDF_NAMESPACE.into())];
-        let mut metadata = self.metadata.iter().filter(|(k,_)| k.as_str() != "xmlns").collect::<Vec<_>>();
-        metadata.sort_by(|a,b| a.0.cmp(b.0));
-        if !self.metadata.contains_key("xml:space") { root_attrs.push(("xml:space".into(), "preserve".into())); }
-        root_attrs.extend(metadata.into_iter().map(|(k,v)| (k.clone(), v.clone())));
-        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<xfdf{}>\n", attrs_to_string(&root_attrs));
+        let mut metadata = self
+            .metadata
+            .iter()
+            .filter(|(k, _)| k.as_str() != "xmlns")
+            .collect::<Vec<_>>();
+        metadata.sort_by(|a, b| a.0.cmp(b.0));
+        if !self.metadata.contains_key("xml:space") {
+            root_attrs.push(("xml:space".into(), "preserve".into()));
+        }
+        root_attrs.extend(metadata.into_iter().map(|(k, v)| (k.clone(), v.clone())));
+        let mut xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<xfdf{}>\n",
+            attrs_to_string(&root_attrs)
+        );
         if let Some(href) = &self.file_reference {
             xml.push_str(&format!("  <f href=\"{}\"/>\n", escape_xml_attr(href)));
         }
         if let Some(ids) = &self.ids {
             let mut attrs = Vec::new();
-            if let Some(original) = &ids.original { attrs.push(("original".into(), original.clone())); }
-            if let Some(modified) = &ids.modified { attrs.push(("modified".into(), modified.clone())); }
+            if let Some(original) = &ids.original {
+                attrs.push(("original".into(), original.clone()));
+            }
+            if let Some(modified) = &ids.modified {
+                attrs.push(("modified".into(), modified.clone()));
+            }
             xml.push_str(&format!("  <ids{}/>\n", attrs_to_string(&attrs)));
         }
         if !self.fields.is_empty() {
             xml.push_str("  <fields>\n");
-            for field in &self.fields { write_field(&mut xml, field, 4); }
+            for field in &self.fields {
+                write_field(&mut xml, field, 4);
+            }
             xml.push_str("  </fields>\n");
         }
         if !self.annotations.is_empty() || !self.unsupported_annotations.is_empty() {
@@ -915,13 +1052,16 @@ impl XfdfDocument {
                 let parent = match annotation {
                     Annotation::Popup(p) => p.parent_name.as_ref().and_then(|parent| {
                         self.annotations.iter().position(|candidate| {
-                            !matches!(candidate, Annotation::Popup(_)) && candidate.base().name.as_deref() == Some(parent.as_str())
+                            !matches!(candidate, Annotation::Popup(_))
+                                && candidate.base().name.as_deref() == Some(parent.as_str())
                         })
                     }),
                     _ => None,
                 };
                 match parent {
-                    Some(parent) if !nested.contains_key(&parent) => { nested.insert(parent, annotation); }
+                    Some(parent) if !nested.contains_key(&parent) => {
+                        nested.insert(parent, annotation);
+                    }
                     _ => top_level.push((index, annotation)),
                 }
             }
@@ -930,10 +1070,18 @@ impl XfdfDocument {
                 let popup = nested.get(&index).copied();
                 xml.push_str(&annotation_to_xfdf_element(annotation, popup)?);
             }
-            for raw in &self.unsupported_annotations { xml.push_str("    "); xml.push_str(raw); xml.push('\n'); }
+            for raw in &self.unsupported_annotations {
+                xml.push_str("    ");
+                xml.push_str(raw);
+                xml.push('\n');
+            }
             xml.push_str("  </annots>\n");
         }
-        for raw in &self.extensions { xml.push_str("  "); xml.push_str(raw); xml.push('\n'); }
+        for raw in &self.extensions {
+            xml.push_str("  ");
+            xml.push_str(raw);
+            xml.push('\n');
+        }
         xml.push_str("</xfdf>\n");
         parser::read_xml(&xml, &XfdfParseOptions::default())?;
         Ok(xml)
@@ -965,28 +1113,68 @@ impl XfdfDocument {
     /// ```
     pub fn pdf_conversion_warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if !self.fields.is_empty() { warnings.push("表单字段仅支持 XFDF 往返；当前 PDF 注释导出不会填写 AcroForm".into()); }
-        if !self.unsupported_annotations.is_empty() { warnings.push(format!("{} 条未实现的注释只保留在 XFDF 中，不写入 PDF", self.unsupported_annotations.len())); }
-        if !self.extensions.is_empty() { warnings.push("文档级 XML 扩展不写入 PDF".into()); }
-        if self.file_reference.is_some() || self.ids.is_some() { warnings.push("f/ids 仅用于 XFDF 文档引用，不会自动打开文档或改写 PDF 标识".into()); }
-        if self.annotations.iter().any(|a| a.base().extra.keys().any(|k| !is_internal_extra_key(k))) {
+        if !self.fields.is_empty() {
+            warnings.push("表单字段仅支持 XFDF 往返；当前 PDF 注释导出不会填写 AcroForm".into());
+        }
+        if !self.unsupported_annotations.is_empty() {
+            warnings.push(format!(
+                "{} 条未实现的注释只保留在 XFDF 中，不写入 PDF",
+                self.unsupported_annotations.len()
+            ));
+        }
+        if !self.extensions.is_empty() {
+            warnings.push("文档级 XML 扩展不写入 PDF".into());
+        }
+        if self.file_reference.is_some() || self.ids.is_some() {
+            warnings.push("f/ids 仅用于 XFDF 文档引用，不会自动打开文档或改写 PDF 标识".into());
+        }
+        if self
+            .annotations
+            .iter()
+            .any(|a| a.base().extra.keys().any(|k| !is_internal_extra_key(k)))
+        {
             warnings.push("部分注释包含未映射的扩展属性/子元素：XFDF 保留不等于 PDF 保真".into());
         }
-        if self.annotations.iter().any(|a| matches!(a, Annotation::Link(LinkAnnotation { target: Some(LinkTarget::Named { .. }), .. }))) {
-            warnings.push("命名目的地只保留名称引用：新 PDF 不创建名称树，合并时需目标 PDF 已有同名目的地".into());
+        if self.annotations.iter().any(|a| {
+            matches!(
+                a,
+                Annotation::Link(LinkAnnotation {
+                    target: Some(LinkTarget::Named { .. }),
+                    ..
+                })
+            )
+        }) {
+            warnings.push(
+                "命名目的地只保留名称引用：新 PDF 不创建名称树，合并时需目标 PDF 已有同名目的地"
+                    .into(),
+            );
         }
-        if self.annotations.iter().any(|a| a.base().extra.contains_key("contents-richtext")) {
+        if self
+            .annotations
+            .iter()
+            .any(|a| a.base().extra.contains_key("contents-richtext"))
+        {
             warnings.push("富文本 XML 会保留为 PDF RC，但当前外观流仍按纯文本绘制".into());
         }
-        if self.annotations.iter().any(|a| matches!(a.base().border_style, Some(BorderStyle::Bevelled | BorderStyle::Inset | BorderStyle::Underline))) {
+        if self.annotations.iter().any(|a| {
+            matches!(
+                a.base().border_style,
+                Some(BorderStyle::Bevelled | BorderStyle::Inset | BorderStyle::Underline)
+            )
+        }) {
             warnings.push("bevelled/inset/underline 边框写入 PDF BS；当前不生成这些样式的显式外观，由阅读器决定显示".into());
         }
-        if self.annotations.iter().any(|a| a.base().intent.as_deref().is_some_and(|i| !matches!(i, "FreeText" | "FreeTextCallout" | "FreeTextTypeWriter"))) {
-            warnings.push("Intent 名称会写入 PDF IT；不据此执行测量、云线或高亮型墨迹等专用绘制".into());
+        if self.annotations.iter().any(|a| {
+            a.base().intent.as_deref().is_some_and(|i| {
+                !matches!(i, "FreeText" | "FreeTextCallout" | "FreeTextTypeWriter")
+            })
+        }) {
+            warnings.push(
+                "Intent 名称会写入 PDF IT；不据此执行测量、云线或高亮型墨迹等专用绘制".into(),
+            );
         }
         warnings
     }
-
 }
 
 // 转义 XML 文本节点里的 `&`、`<`、`>`。
@@ -1006,11 +1194,19 @@ fn escape_xml_attr(value: &str) -> String {
 
 // 矩形写成 XFDF 的 `left,bottom,right,top`。
 fn format_rect(rect: &Rect) -> String {
-    format!("{},{},{},{}", format_number(rect.left), format_number(rect.bottom), format_number(rect.right), format_number(rect.top))
+    format!(
+        "{},{},{},{}",
+        format_number(rect.left),
+        format_number(rect.bottom),
+        format_number(rect.right),
+        format_number(rect.top)
+    )
 }
 
 // 把 `f32` 写成十进制短文本。线宽和透明度都用它，写出来是 `2`、`0.4` 这样的形式。
-fn format_opacity(opacity: f32) -> String { opacity.to_string() }
+fn format_opacity(opacity: f32) -> String {
+    opacity.to_string()
+}
 
 /// 弹窗作为父注释的子元素时的写法：不带 `name` 和 `parent`，父子关系由嵌套位置表达。
 fn nested_popup(popup: &PopupAnnotation) -> String {
@@ -1023,7 +1219,11 @@ fn nested_popup(popup: &PopupAnnotation) -> String {
     let indent = "      ";
     let mut xml = format!("{indent}<popup{} />\n", attrs_to_string(&attrs));
     if let Some(contents) = &popup.base.contents {
-        xml = format!("{indent}<popup{}>\n{indent}  <contents>{}</contents>\n{indent}</popup>\n", attrs_to_string(&attrs), escape_xml_text(contents));
+        xml = format!(
+            "{indent}<popup{}>\n{indent}  <contents>{}</contents>\n{indent}</popup>\n",
+            attrs_to_string(&attrs),
+            escape_xml_text(contents)
+        );
     }
     xml
 }
@@ -1031,17 +1231,29 @@ fn nested_popup(popup: &PopupAnnotation) -> String {
 // 递归写出表单字段：`<field name="…">` 里先是各个 `<value>`，然后是嵌套的子字段。
 fn write_field(xml: &mut String, field: &XfdfField, indent: usize) {
     let pad = " ".repeat(indent);
-    xml.push_str(&format!("{pad}<field name=\"{}\">\n", escape_xml_attr(&field.name)));
+    xml.push_str(&format!(
+        "{pad}<field name=\"{}\">\n",
+        escape_xml_attr(&field.name)
+    ));
     for value in field.values() {
-        xml.push_str(&format!("{pad}  <value>{}</value>\n", escape_xml_text(value)));
+        xml.push_str(&format!(
+            "{pad}  <value>{}</value>\n",
+            escape_xml_text(value)
+        ));
     }
-    for child in &field.children { write_field(xml, child, indent + 2); }
+    for child in &field.children {
+        write_field(xml, child, indent + 2);
+    }
     xml.push_str(&format!("{pad}</field>\n"));
 }
 
 // 把公共字段写成 XFDF 属性。没有值的字段不写；等于默认值的 `opacity`（1）和 `flags`（0）也不写。
 // 没有映射到模型里的扩展属性原样写出（内部标记和 `_xml:` 开头的原始 XML 除外，后者另作子元素写出）。
-fn push_base_attrs(attrs: &mut Vec<(String, String)>, base: &AnnotationBase, annotation_type: &str) {
+fn push_base_attrs(
+    attrs: &mut Vec<(String, String)>,
+    base: &AnnotationBase,
+    annotation_type: &str,
+) {
     if let Some(name) = &base.name {
         attrs.push(("name".to_string(), name.clone()));
     }
@@ -1075,12 +1287,33 @@ fn push_base_attrs(attrs: &mut Vec<(String, String)>, base: &AnnotationBase, ann
         attrs.push(("intent".into(), intent.clone()));
         attrs.push(("IT".into(), intent.clone()));
     }
-    if let Some(style) = base.border_style { attrs.push(("style".into(), style.xfdf_name().into())); }
-    if let Some(dashes) = &base.dashes { attrs.push(("dashes".into(), dashes.iter().map(f32::to_string).collect::<Vec<_>>().join(","))); }
-    let mut extra = base.extra.iter().filter(|(key, value)| !key.starts_with("_xml:") && !is_internal_extra_key(key)
-        && (!XfdfDocument::is_known_attr(annotation_type, key) || !XfdfDocument::is_consumed(annotation_type, key, value))).collect::<Vec<_>>();
-    extra.sort_by(|a,b| a.0.cmp(b.0));
-    for (key, value) in extra { attrs.push((key.clone(), value.clone())); }
+    if let Some(style) = base.border_style {
+        attrs.push(("style".into(), style.xfdf_name().into()));
+    }
+    if let Some(dashes) = &base.dashes {
+        attrs.push((
+            "dashes".into(),
+            dashes
+                .iter()
+                .map(f32::to_string)
+                .collect::<Vec<_>>()
+                .join(","),
+        ));
+    }
+    let mut extra = base
+        .extra
+        .iter()
+        .filter(|(key, value)| {
+            !key.starts_with("_xml:")
+                && !is_internal_extra_key(key)
+                && (!XfdfDocument::is_known_attr(annotation_type, key)
+                    || !XfdfDocument::is_consumed(annotation_type, key, value))
+        })
+        .collect::<Vec<_>>();
+    extra.sort_by(|a, b| a.0.cmp(b.0));
+    for (key, value) in extra {
+        attrs.push((key.clone(), value.clone()));
+    }
 }
 
 // 把属性列表写成 ` key="value" key="value"`，开头带一个空格，可以直接接在标签名后面。
@@ -1092,7 +1325,10 @@ fn attrs_to_string(attrs: &[(String, String)]) -> String {
 }
 
 /// `nested_popup`：由 [`to_xfdf_string`](XfdfDocument::to_xfdf_string) 决定嵌进来的弹窗。
-fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotation>) -> Result<String> {
+fn annotation_to_xfdf_element(
+    annotation: &Annotation,
+    nested: Option<&Annotation>,
+) -> Result<String> {
     let annotation_type = annotation.annotation_type().to_ascii_lowercase();
     let (tag, attrs, contents) = match annotation {
         Annotation::Text(text) => {
@@ -1148,9 +1384,23 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
             if let Some(justification) = align_justification(freetext.align) {
                 attrs.push(("justification".to_string(), justification.to_string()));
             }
-            if let Some(callout) = &freetext.callout { attrs.push(("callout".into(), callout.coordinates().iter().map(|v| format_number(*v)).collect::<Vec<_>>().join(","))); }
-            if let Some(fringe) = &freetext.fringe { attrs.push(("fringe".into(), format_rect(fringe))); }
-            if freetext.head_style != LineEndingStyle::None { attrs.push(("head".into(), freetext.head_style.name().into())); }
+            if let Some(callout) = &freetext.callout {
+                attrs.push((
+                    "callout".into(),
+                    callout
+                        .coordinates()
+                        .iter()
+                        .map(|v| format_number(*v))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ));
+            }
+            if let Some(fringe) = &freetext.fringe {
+                attrs.push(("fringe".into(), format_rect(fringe)));
+            }
+            if freetext.head_style != LineEndingStyle::None {
+                attrs.push(("head".into(), freetext.head_style.name().into()));
+            }
             // 缺省的 width 就是阅读器的默认值 1：“无边框”必须显式写成 0。
             // 输入里给了 width 的照原样写回；没给的（恰好等于 1）不替输入补上这个属性。
             if freetext.width != 1.0 || freetext.base.extra.contains_key("_width-explicit") {
@@ -1205,24 +1455,36 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
         }
         Annotation::Polygon(polygon) => {
             let mut attrs = Vec::new();
-            let tag = if polygon.is_closed { "polygon" } else { "polyline" };
+            let tag = if polygon.is_closed {
+                "polygon"
+            } else {
+                "polyline"
+            };
             push_base_attrs(&mut attrs, &polygon.base, tag);
-            if polygon.width != 1.0 { attrs.push(("width".into(), polygon.width.to_string())); }
+            if polygon.width != 1.0 {
+                attrs.push(("width".into(), polygon.width.to_string()));
+            }
             if let Some(interior_color) = &polygon.interior_color {
                 attrs.push(("interior-color".to_string(), interior_color.clone()));
             }
             if polygon.is_closed {
                 (tag, attrs, polygon.base.contents.clone())
             } else {
-                if polygon.head_style != LineEndingStyle::None { attrs.push(("head".into(), polygon.head_style.name().into())); }
-                if polygon.tail_style != LineEndingStyle::None { attrs.push(("tail".into(), polygon.tail_style.name().into())); }
+                if polygon.head_style != LineEndingStyle::None {
+                    attrs.push(("head".into(), polygon.head_style.name().into()));
+                }
+                if polygon.tail_style != LineEndingStyle::None {
+                    attrs.push(("tail".into(), polygon.tail_style.name().into()));
+                }
                 (tag, attrs, polygon.base.contents.clone())
             }
         }
         Annotation::Ink(ink) => {
             let mut attrs = Vec::new();
             push_base_attrs(&mut attrs, &ink.base, &annotation_type);
-            if (ink.width - 1.0).abs() > f32::EPSILON { attrs.push(("width".into(), format_opacity(ink.width))); }
+            if (ink.width - 1.0).abs() > f32::EPSILON {
+                attrs.push(("width".into(), format_opacity(ink.width)));
+            }
             ("ink", attrs, ink.base.contents.clone())
         }
         Annotation::Stamp(stamp) => {
@@ -1236,17 +1498,32 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
         Annotation::Link(link) => {
             let mut attrs = Vec::new();
             push_base_attrs(&mut attrs, &link.base, &annotation_type);
-            let mode = match link.highlight_mode { LinkHighlightMode::None => "None", LinkHighlightMode::Invert => "Invert", LinkHighlightMode::Outline => "Outline", LinkHighlightMode::Push => "Push" };
-            if link.highlight_mode != LinkHighlightMode::Invert { attrs.push(("highlight".into(), mode.into())); }
-            if let Some(coords) = &link.coords { attrs.push(("coords".into(), coords.clone())); }
-            if link.border_width != 0.0 { attrs.push(("width".into(), format_opacity(link.border_width))); }
+            let mode = match link.highlight_mode {
+                LinkHighlightMode::None => "None",
+                LinkHighlightMode::Invert => "Invert",
+                LinkHighlightMode::Outline => "Outline",
+                LinkHighlightMode::Push => "Push",
+            };
+            if link.highlight_mode != LinkHighlightMode::Invert {
+                attrs.push(("highlight".into(), mode.into()));
+            }
+            if let Some(coords) = &link.coords {
+                attrs.push(("coords".into(), coords.clone()));
+            }
+            if link.border_width != 0.0 {
+                attrs.push(("width".into(), format_opacity(link.border_width)));
+            }
             ("link", attrs, link.base.contents.clone())
         }
         Annotation::Caret(caret) => {
             let mut attrs = Vec::new();
             push_base_attrs(&mut attrs, &caret.base, &annotation_type);
-            if caret.symbol == CaretSymbol::P { attrs.push(("symbol".into(), "P".into())); }
-            if let Some(fringe) = &caret.fringe { attrs.push(("fringe".into(), format_rect(fringe))); }
+            if caret.symbol == CaretSymbol::P {
+                attrs.push(("symbol".into(), "P".into()));
+            }
+            if let Some(fringe) = &caret.fringe {
+                attrs.push(("fringe".into(), format_rect(fringe)));
+            }
             ("caret", attrs, caret.base.contents.clone())
         }
         Annotation::Popup(popup) => {
@@ -1264,7 +1541,10 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
 
     let mut children = String::new();
     if let Some(contents) = contents {
-        children.push_str(&format!("      <contents>{}</contents>\n", escape_xml_text(&contents)));
+        children.push_str(&format!(
+            "      <contents>{}</contents>\n",
+            escape_xml_text(&contents)
+        ));
     }
     if let Some(rich) = annotation.base().extra.get("contents-richtext") {
         let wrapped = format!("<fragment>{rich}</fragment>");
@@ -1273,39 +1553,82 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
         } else {
             format!("<![CDATA[{}]]>", rich.replace("]]>", "]]]]><![CDATA[>"))
         };
-        children.push_str(&format!("      <contents-richtext>{payload}</contents-richtext>\n"));
+        children.push_str(&format!(
+            "      <contents-richtext>{payload}</contents-richtext>\n"
+        ));
     }
     match annotation {
         Annotation::FreeText(text) => {
-            for (tag,value) in [("defaultstyle", &text.default_style), ("defaultappearance", &text.default_appearance)] {
-                if let Some(value) = value { children.push_str(&format!("      <{tag}>{}</{tag}>\n", escape_xml_text(value))); }
+            for (tag, value) in [
+                ("defaultstyle", &text.default_style),
+                ("defaultappearance", &text.default_appearance),
+            ] {
+                if let Some(value) = value {
+                    children.push_str(&format!(
+                        "      <{tag}>{}</{tag}>\n",
+                        escape_xml_text(value)
+                    ));
+                }
             }
         }
-        Annotation::Stamp(stamp) => if let Some(image) = &stamp.image_data {
-            children.push_str(&format!("      <imagedata>{}</imagedata>\n", escape_xml_text(image)));
-        },
+        Annotation::Stamp(stamp) => {
+            if let Some(image) = &stamp.image_data {
+                children.push_str(&format!(
+                    "      <imagedata>{}</imagedata>\n",
+                    escape_xml_text(image)
+                ));
+            }
+        }
         Annotation::Ink(ink) if !ink.ink_list.is_empty() => {
             children.push_str("      <inklist>\n");
-            for gesture in &ink.ink_list { children.push_str(&format!("        <gesture>{}</gesture>\n", escape_xml_text(gesture))); }
+            for gesture in &ink.ink_list {
+                children.push_str(&format!(
+                    "        <gesture>{}</gesture>\n",
+                    escape_xml_text(gesture)
+                ));
+            }
             children.push_str("      </inklist>\n");
         }
-        Annotation::Polygon(polygon) => if let Some(vertices) = &polygon.vertices {
-            // 顶点写成子元素（分号分隔），这是规范和 WebViewer、Acrobat 共同认的形式。
-            let text = normalize_vertices(vertices).unwrap_or_else(|| vertices.clone()).replace(' ', ";");
-            children.push_str(&format!("      <vertices>{}</vertices>\n", escape_xml_text(&text)));
-        },
-        Annotation::Link(link) => if let Some(target) = &link.target { children.push_str(&link_target_xml(target)?); },
+        Annotation::Polygon(polygon) => {
+            if let Some(vertices) = &polygon.vertices {
+                // 顶点写成子元素（分号分隔），这是规范和 WebViewer、Acrobat 共同认的形式。
+                let text = normalize_vertices(vertices)
+                    .unwrap_or_else(|| vertices.clone())
+                    .replace(' ', ";");
+                children.push_str(&format!(
+                    "      <vertices>{}</vertices>\n",
+                    escape_xml_text(&text)
+                ));
+            }
+        }
+        Annotation::Link(link) => {
+            if let Some(target) = &link.target {
+                children.push_str(&link_target_xml(target)?);
+            }
+        }
         _ => {}
     }
     if let Some(Annotation::Popup(popup)) = nested {
         children.push_str(&nested_popup(popup));
     }
-    let mut extra = annotation.base().extra.iter().filter(|(k,_)| k.starts_with("_xml:")).collect::<Vec<_>>();
-    extra.sort_by(|a,b| a.0.cmp(b.0));
-    for (_,raw) in extra { children.push_str("      "); children.push_str(raw); children.push('\n'); }
+    let mut extra = annotation
+        .base()
+        .extra
+        .iter()
+        .filter(|(k, _)| k.starts_with("_xml:"))
+        .collect::<Vec<_>>();
+    extra.sort_by(|a, b| a.0.cmp(b.0));
+    for (_, raw) in extra {
+        children.push_str("      ");
+        children.push_str(raw);
+        children.push('\n');
+    }
     let attrs = attrs_to_string(&attrs);
-    if children.is_empty() { Ok(format!("    <{tag}{attrs}/>\n")) }
-    else { Ok(format!("    <{tag}{attrs}>\n{children}    </{tag}>\n")) }
+    if children.is_empty() {
+        Ok(format!("    <{tag}{attrs}/>\n"))
+    } else {
+        Ok(format!("    <{tag}{attrs}>\n{children}    </{tag}>\n"))
+    }
 }
 
 /// 链接目标的写法。动作必须包在 `<OnActivation><Action Trigger="U">` 里，
@@ -1313,17 +1636,35 @@ fn annotation_to_xfdf_element(annotation: &Annotation, nested: Option<&Annotatio
 ///
 /// 页内跳转的 `Page` 按从 1 起算写出（[`LinkPageNumbering::OneBased`]），和 WebViewer 一致。
 fn link_target_xml(target: &LinkTarget) -> Result<String> {
-    let action = |inner: String| format!("      <OnActivation><Action Trigger=\"U\">{inner}</Action></OnActivation>\n");
+    let action = |inner: String| {
+        format!("      <OnActivation><Action Trigger=\"U\">{inner}</Action></OnActivation>\n")
+    };
     Ok(match target {
-        LinkTarget::Uri { uri, is_map } => action(format!("<URI Name=\"{}\" IsMap=\"{}\"/>", escape_xml_attr(uri), is_map)),
-        LinkTarget::Named { name } => action(format!("<GoTo><Dest><Named Name=\"{}\"/></Dest></GoTo>", escape_xml_attr(name))),
+        LinkTarget::Uri { uri, is_map } => action(format!(
+            "<URI Name=\"{}\" IsMap=\"{}\"/>",
+            escape_xml_attr(uri),
+            is_map
+        )),
+        LinkTarget::Named { name } => action(format!(
+            "<GoTo><Dest><Named Name=\"{}\"/></Dest></GoTo>",
+            escape_xml_attr(name)
+        )),
         LinkTarget::Page { page, view } => {
             validate_link_view(view)?;
-            let mut attrs = vec![("Page".into(), LinkPageNumbering::OneBased.index_to_page(*page).to_string())];
-            for (name,value) in view.mode.parameter_names().iter().zip(&view.parameters) {
-                if let Some(value) = value { attrs.push(((*name).into(), format_number(*value))); }
+            let mut attrs = vec![(
+                "Page".into(),
+                LinkPageNumbering::OneBased.index_to_page(*page).to_string(),
+            )];
+            for (name, value) in view.mode.parameter_names().iter().zip(&view.parameters) {
+                if let Some(value) = value {
+                    attrs.push(((*name).into(), format_number(*value)));
+                }
             }
-            action(format!("<GoTo><Dest><{}{}/></Dest></GoTo>", view.mode.name(), attrs_to_string(&attrs)))
+            action(format!(
+                "<GoTo><Dest><{}{}/></Dest></GoTo>",
+                view.mode.name(),
+                attrs_to_string(&attrs)
+            ))
         }
     })
 }
@@ -1332,9 +1673,16 @@ fn link_target_xml(target: &LinkTarget) -> Result<String> {
 // 写出 PDF 和写出 XFDF 之前都会过这一关。
 pub(crate) fn validate_link_view(view: &LinkDestinationView) -> Result<()> {
     if view.parameters.len() != view.mode.parameter_names().len()
-        || view.parameters.iter().flatten().any(|n| !n.is_finite() || !(*n as f32).is_finite())
-        || (view.mode == LinkDestinationMode::FitR && view.parameters.iter().any(Option::is_none)) {
-        return Err(PdfXmlError::InvalidXfdfFormat("无效 Link 目的地参数".into()));
+        || view
+            .parameters
+            .iter()
+            .flatten()
+            .any(|n| !n.is_finite() || !(*n as f32).is_finite())
+        || (view.mode == LinkDestinationMode::FitR && view.parameters.iter().any(Option::is_none))
+    {
+        return Err(PdfXmlError::InvalidXfdfFormat(
+            "无效 Link 目的地参数".into(),
+        ));
     }
     Ok(())
 }
@@ -1359,12 +1707,15 @@ mod tests {
 
         let doc = XfdfDocument::parse(xml).unwrap();
         assert_eq!(doc.annotations.len(), 1);
-        
+
         match &doc.annotations[0] {
             Annotation::Text(text) => {
                 assert_eq!(text.base.subject.as_deref(), Some("Test Comment"));
                 assert_eq!(text.base.page, 0);
-                assert_eq!(text.base.contents.as_deref(), Some("This is a test comment"));
+                assert_eq!(
+                    text.base.contents.as_deref(),
+                    Some("This is a test comment")
+                );
             }
             _ => panic!("Expected Text annotation"),
         }
@@ -1385,7 +1736,7 @@ mod tests {
 
         let doc = XfdfDocument::parse(xml).unwrap();
         assert_eq!(doc.annotations.len(), 3);
-        assert_eq!(doc.total_pages(), 2);  // 页码 0 和 1
+        assert_eq!(doc.total_pages(), 2); // 页码 0 和 1
     }
 
     #[test]

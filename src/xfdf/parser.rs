@@ -585,7 +585,9 @@ impl Context<'_> {
                 "callout" => CalloutLine::from_string(value).is_some(),
                 "head" if node.local == "freetext" => LineEndingStyle::from_name(value).is_some(),
                 "dashes" => parse_dashes(value).is_some(),
-                "intent" | "IT" => !value.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control()),
+                "intent" | "IT" => {
+                    !value.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+                }
                 _ => true,
             };
             if !valid {
@@ -602,12 +604,21 @@ impl Context<'_> {
                 attrs.remove(key);
             }
         }
-        for (standard, legacy) in [("intent", "IT"), ("style", "border-style"), ("interior-color", "interiorcolor")] {
-            if !XfdfDocument::is_known_attr(&node.local, standard) { continue; }
+        for (standard, legacy) in [
+            ("intent", "IT"),
+            ("style", "border-style"),
+            ("interior-color", "interiorcolor"),
+        ] {
+            if !XfdfDocument::is_known_attr(&node.local, standard) {
+                continue;
+            }
             if let (Some(a), Some(b)) = (attrs.get(standard), attrs.get(legacy)) {
                 if a != b {
-                    self.issue(node, XfdfDiagnosticCode::InvalidAttribute,
-                        format!("{standard} 与 {legacy} 冲突，优先使用 {standard}"))?;
+                    self.issue(
+                        node,
+                        XfdfDiagnosticCode::InvalidAttribute,
+                        format!("{standard} 与 {legacy} 冲突，优先使用 {standard}"),
+                    )?;
                 }
             }
         }
@@ -615,8 +626,13 @@ impl Context<'_> {
             if XfdfDocument::is_known_attr(&node.local, key) {
                 if let Some(value) = attrs.get(key) {
                     if BorderStyle::from_name(value).is_none() {
-                        self.issue(node, XfdfDiagnosticCode::PreservedExtension,
-                            format!("{key} 不是已支持的边框样式，作为扩展保留；不生成相应 PDF 边框"))?;
+                        self.issue(
+                            node,
+                            XfdfDiagnosticCode::PreservedExtension,
+                            format!(
+                                "{key} 不是已支持的边框样式，作为扩展保留；不生成相应 PDF 边框"
+                            ),
+                        )?;
                     }
                 }
             }
@@ -701,8 +717,8 @@ impl Context<'_> {
         }
         self.validate_attrs(node, &mut attrs)?;
         let direct_text = node.direct_text();
-        let mut contents = decode_escaped_text(&direct_text)
-            .unwrap_or_else(|| direct_text.trim().to_string());
+        let mut contents =
+            decode_escaped_text(&direct_text).unwrap_or_else(|| direct_text.trim().to_string());
         let mut has_contents = false;
         let mut popups = Vec::new();
         for (index, child) in node.elements().enumerate() {
@@ -771,16 +787,24 @@ impl Context<'_> {
                     match normalize_vertices(&text) {
                         Some(normalized) => {
                             if let Some(attribute) = attrs.get("vertices") {
-                                if normalize_vertices(attribute).as_deref() != Some(normalized.as_str()) {
-                                    self.issue(node, XfdfDiagnosticCode::InvalidAttribute,
-                                        "vertices 子元素与同名属性不一致，优先使用子元素")?;
+                                if normalize_vertices(attribute).as_deref()
+                                    != Some(normalized.as_str())
+                                {
+                                    self.issue(
+                                        node,
+                                        XfdfDiagnosticCode::InvalidAttribute,
+                                        "vertices 子元素与同名属性不一致，优先使用子元素",
+                                    )?;
                                 }
                                 attrs.remove("vertices");
                             }
                             attrs.insert("_vertices".into(), normalized);
                         }
-                        None => self.issue(child, XfdfDiagnosticCode::InvalidAttribute,
-                            "vertices 子元素不是成对的坐标，忽略；可能影响 PDF 转换")?,
+                        None => self.issue(
+                            child,
+                            XfdfDiagnosticCode::InvalidAttribute,
+                            "vertices 子元素不是成对的坐标，忽略；可能影响 PDF 转换",
+                        )?,
                     }
                 }
                 _ => {
@@ -802,9 +826,12 @@ impl Context<'_> {
                     if text.callout.is_some() {
                         match text.base.intent.as_deref() {
                             None => text.base.intent = Some("FreeTextCallout".into()),
-                            Some("FreeTextCallout") => {},
-                            Some(_) => self.issue(node, XfdfDiagnosticCode::InvalidAttribute,
-                                "FreeText callout 与 intent 不一致；保留原意图并写入引出线")?,
+                            Some("FreeTextCallout") => {}
+                            Some(_) => self.issue(
+                                node,
+                                XfdfDiagnosticCode::InvalidAttribute,
+                                "FreeText callout 与 intent 不一致；保留原意图并写入引出线",
+                            )?,
                         }
                     }
                 }
@@ -908,11 +935,18 @@ pub(super) fn parse(xml: &str, options: &XfdfParseOptions) -> Result<XfdfParseRe
                 }
             }
             "delete" => {
-                let ids: Vec<&XmlNode> = child.elements().filter(|n| n.local == "id" && context.is_xfdf(n)).collect();
+                let ids: Vec<&XmlNode> = child
+                    .elements()
+                    .filter(|n| n.local == "id" && context.is_xfdf(n))
+                    .collect();
                 for id in ids {
                     let name = id.text().trim().to_string();
                     if name.is_empty() {
-                        context.issue(id, XfdfDiagnosticCode::MissingAttribute, "命令格式的 delete/id 没有注释名，忽略")?;
+                        context.issue(
+                            id,
+                            XfdfDiagnosticCode::MissingAttribute,
+                            "命令格式的 delete/id 没有注释名，忽略",
+                        )?;
                         continue;
                     }
                     doc.deleted_annotation_ids.push(name);
@@ -1067,11 +1101,15 @@ pub(super) fn parse_dashes(value: &str) -> Option<Vec<f32>> {
     let values = if value.trim().is_empty() {
         Vec::new()
     } else {
-        value.split(',').map(|v| v.trim().parse::<f32>())
-            .collect::<std::result::Result<Vec<_>, _>>().ok()?
+        value
+            .split(',')
+            .map(|v| v.trim().parse::<f32>())
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .ok()?
     };
     (values.iter().all(|n| n.is_finite() && *n >= 0.0)
-        && (values.is_empty() || values.iter().any(|n| *n > 0.0))).then_some(values)
+        && (values.is_empty() || values.iter().any(|n| *n > 0.0)))
+    .then_some(values)
 }
 
 fn valid_numbers(value: &str, group: usize, multiple: bool) -> bool {
@@ -1133,7 +1171,9 @@ fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget>
         .parse::<usize>()
         .map_err(|_| invalid("无效 Link Page"))?;
     // `Page` 的页码基数由调用方决定：默认从 1 起算（WebViewer），可选历史的从 0 起算。
-    let page = options.link_page_numbering.page_to_index(page)
+    let page = options
+        .link_page_numbering
+        .page_to_index(page)
         .ok_or_else(|| invalid("Link 目的地的 Page 小于 1（页码从 1 起算）"))?;
     if page > options.max_page_index {
         return Err(invalid("Link 目标页码超过限制"));

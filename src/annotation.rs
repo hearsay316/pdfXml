@@ -78,7 +78,11 @@ impl Color {
 /// 默认是黄色（`#FFFF00`），和便签注释常见的颜色一致。
 impl Default for Color {
     fn default() -> Self {
-        Color { r: 1.0, g: 1.0, b: 0.0 } // 默认黄色
+        Color {
+            r: 1.0,
+            g: 1.0,
+            b: 0.0,
+        } // 默认黄色
     }
 }
 
@@ -238,7 +242,9 @@ pub struct AnnotationBase {
     pub extra: HashMap<String, String>,
 }
 
-fn default_opacity() -> f32 { 1.0 }
+fn default_opacity() -> f32 {
+    1.0
+}
 
 /// 注释边框的样式，对应 XFDF 的 `style` 属性和 PDF 的 `/BS /S`。
 ///
@@ -418,7 +424,9 @@ impl CalloutLine {
     /// 个数不对，或者有一个不是有限数（NaN、无穷、超出单精度浮点范围），都返回 `None`。
     pub fn from_coordinates(values: &[f64]) -> Option<Self> {
         if !matches!(values.len(), 4 | 6)
-            || values.iter().any(|v| !v.is_finite() || !(*v as f32).is_finite())
+            || values
+                .iter()
+                .any(|v| !v.is_finite() || !(*v as f32).is_finite())
         {
             return None;
         }
@@ -431,8 +439,11 @@ impl CalloutLine {
 
     /// 解析 XFDF 属性里的写法，例如 `"10,20,90,60"`。规则同 [`from_coordinates`](Self::from_coordinates)。
     pub fn from_string(value: &str) -> Option<Self> {
-        let values = value.split(',').map(|v| v.trim().parse::<f64>())
-            .collect::<std::result::Result<Vec<_>, _>>().ok()?;
+        let values = value
+            .split(',')
+            .map(|v| v.trim().parse::<f64>())
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .ok()?;
         Self::from_coordinates(&values)
     }
 
@@ -440,7 +451,9 @@ impl CalloutLine {
     /// 顺序和 XFDF 属性、PDF `/CL` 数组一致。
     pub fn coordinates(&self) -> Vec<f64> {
         let mut values = self.start.to_vec();
-        if let Some(knee) = self.knee { values.extend(knee); }
+        if let Some(knee) = self.knee {
+            values.extend(knee);
+        }
         values.extend(self.end);
         values
     }
@@ -469,7 +482,9 @@ pub struct TextAnnotation {
     pub icon_type: String,
 }
 
-fn default_icon() -> String { "Note".to_string() }
+fn default_icon() -> String {
+    "Note".to_string()
+}
 
 /// 高亮注释。
 ///
@@ -611,7 +626,11 @@ pub struct SquareAnnotation {
     pub width: f32,
 
     /// 内部填充色（XFDF 标准写法 `interior-color`，PDF `/IC`）
-    #[serde(rename = "interiorcolor", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "interiorcolor",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub interior_color: Option<String>,
 }
 
@@ -670,11 +689,17 @@ pub struct LineAnnotation {
     pub width: f32,
 
     /// 端点图形内部的填充色（XFDF `interior-color`，PDF `/IC`），比如实心箭头的颜色。
-    #[serde(rename = "interiorcolor", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "interiorcolor",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub interior_color: Option<String>,
 }
 
-fn default_line_width() -> f32 { 1.0 }
+fn default_line_width() -> f32 {
+    1.0
+}
 
 /// 多边形/折线注释。
 ///
@@ -703,7 +728,11 @@ pub struct PolygonAnnotation {
     pub width: f32,
 
     /// 闭合图形的填充色（XFDF `interior-color`，PDF `/IC`）
-    #[serde(rename = "interiorcolor", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "interiorcolor",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub interior_color: Option<String>,
 
     /// 折线**第一个顶点**处的线端样式（XFDF `head`）。只有折线使用，多边形忽略。
@@ -714,7 +743,9 @@ pub struct PolygonAnnotation {
     pub tail_style: LineEndingStyle,
 }
 
-fn default_polygon_closed() -> bool { true }
+fn default_polygon_closed() -> bool {
+    true
+}
 
 /// 墨水注释（手绘）。
 ///
@@ -924,7 +955,10 @@ pub struct LinkDestinationView {
 /// 默认是整页显示（`Fit`）。
 impl Default for LinkDestinationView {
     fn default() -> Self {
-        Self { mode: LinkDestinationMode::Fit, parameters: Vec::new() }
+        Self {
+            mode: LinkDestinationMode::Fit,
+            parameters: Vec::new(),
+        }
     }
 }
 
@@ -1084,7 +1118,13 @@ impl Annotation {
             Annotation::Square(_) => "Square",
             Annotation::Circle(_) => "Circle",
             Annotation::Line(_) => "Line",
-            Annotation::Polygon(p) => if p.is_closed { "Polygon" } else { "PolyLine" },
+            Annotation::Polygon(p) => {
+                if p.is_closed {
+                    "Polygon"
+                } else {
+                    "PolyLine"
+                }
+            }
             Annotation::Ink(_) => "Ink",
             Annotation::Stamp(_) => "Stamp",
             Annotation::Popup(_) => "Popup",

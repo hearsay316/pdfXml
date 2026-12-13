@@ -386,7 +386,10 @@ fn nan_destination_parameters_mean_null() {
     }
     // An undecided parameter is left out, both in XFDF and in the PDF destination.
     let output = document.to_xfdf_string().unwrap();
-    assert!(output.contains(r##"<Dest><XYZ Page="2"/></Dest>"##), "{output}");
+    assert!(
+        output.contains(r##"<Dest><XYZ Page="2"/></Dest>"##),
+        "{output}"
+    );
     let reread = load_annotations_from_pdf(export_new(&document).path()).unwrap();
     match &reread.annotations[0] {
         Annotation::Link(link) => assert!(
@@ -402,12 +405,19 @@ fn nan_destination_parameters_mean_null() {
         );
         let report = XfdfDocument::parse_with_report(&xml(&annots)).unwrap();
         assert!(report.document.annotations.is_empty(), "Zoom={value}");
-        assert_eq!(report.document.unsupported_annotations.len(), 1, "Zoom={value}");
+        assert_eq!(
+            report.document.unsupported_annotations.len(),
+            1,
+            "Zoom={value}"
+        );
         let strict = XfdfParseOptions {
             mode: XfdfParseMode::Strict,
             ..Default::default()
         };
-        assert!(XfdfDocument::parse_with_options(&xml(&annots), &strict).is_err(), "Zoom={value}");
+        assert!(
+            XfdfDocument::parse_with_options(&xml(&annots), &strict).is_err(),
+            "Zoom={value}"
+        );
     }
 }
 
@@ -664,8 +674,14 @@ fn freetext_text_color_does_not_fall_back_to_the_annotation_colour() {
             vec![
                 (b"NM", PdfString(b"plain".to_vec(), StringFormat::Literal)),
                 (b"C", colors([1.0, 0.0, 0.0])),
-                (b"Contents", PdfString("plain text".as_bytes().to_vec(), StringFormat::Literal)),
-                (b"DA", PdfString(b"/Helvetica 12 Tf".to_vec(), StringFormat::Literal)),
+                (
+                    b"Contents",
+                    PdfString("plain text".as_bytes().to_vec(), StringFormat::Literal),
+                ),
+                (
+                    b"DA",
+                    PdfString(b"/Helvetica 12 Tf".to_vec(), StringFormat::Literal),
+                ),
             ],
         )],
         false,
@@ -674,7 +690,11 @@ fn freetext_text_color_does_not_fall_back_to_the_annotation_colour() {
     match &document.annotations[0] {
         Annotation::FreeText(text) => {
             assert_eq!(text.text_color, None);
-            assert_eq!(text.base.color.as_deref(), Some("#FF0000"), "/C is still read as the fill colour");
+            assert_eq!(
+                text.base.color.as_deref(),
+                Some("#FF0000"),
+                "/C is still read as the fill colour"
+            );
         }
         _ => panic!("freetext"),
     }
@@ -700,7 +720,10 @@ fn exported_annotation<'a>(pdf: &'a lopdf::Document, name: &str) -> &'a Dictiona
 fn text_of<'a>(dict: &'a Dictionary, key: &[u8]) -> &'a [u8] {
     match dict.get(key).unwrap() {
         Object::String(bytes, _) => bytes,
-        other => panic!("{:?} is not a string: {other:?}", String::from_utf8_lossy(key)),
+        other => panic!(
+            "{:?} is not a string: {other:?}",
+            String::from_utf8_lossy(key)
+        ),
     }
 }
 
@@ -716,17 +739,31 @@ fn border_width(dict: &Dictionary) -> f32 {
 }
 
 fn appearance_content(pdf: &lopdf::Document, dict: &Dictionary) -> String {
-    let id = dict.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+    let id = dict
+        .get(b"AP")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"N")
+        .unwrap()
+        .as_reference()
+        .unwrap();
     let stream = pdf.get_object(id).unwrap().as_stream().unwrap();
-    String::from_utf8_lossy(&stream.decompressed_content().unwrap_or_else(|_| stream.content.clone()))
-        .into_owned()
+    String::from_utf8_lossy(
+        &stream
+            .decompressed_content()
+            .unwrap_or_else(|_| stream.content.clone()),
+    )
+    .into_owned()
 }
 
 /// The first `x y w h re` that follows a fill-colour operator, as the numbers written in the stream.
 fn first_fill_rect(content: &str) -> [f32; 4] {
     let start = content.find(" rg\n").map(|at| at + " rg\n".len()).unwrap();
     let end = start + content[start..].find(" re\n").unwrap();
-    let mut values = content[start..end].split(' ').map(|value| value.parse::<f32>().unwrap());
+    let mut values = content[start..end]
+        .split(' ')
+        .map(|value| value.parse::<f32>().unwrap());
     let mut rect = [0.0; 4];
     for slot in &mut rect {
         *slot = values.next().unwrap();
@@ -745,15 +782,29 @@ fn freetext_background_is_painted_under_the_text() {
     let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
 
     let painted = exported_annotation(&pdf, "painted");
-    assert_eq!(painted.get(b"C").unwrap().as_array().unwrap().len(), 3, "/C still carries the background colour");
-    assert!(painted.get(b"IC").is_err(), "WebViewer never writes /IC on a FreeText, neither do we");
+    assert_eq!(
+        painted.get(b"C").unwrap().as_array().unwrap().len(),
+        3,
+        "/C still carries the background colour"
+    );
+    assert!(
+        painted.get(b"IC").is_err(),
+        "WebViewer never writes /IC on a FreeText, neither do we"
+    );
     let content = appearance_content(&pdf, painted);
     // The whole canvas is filled first, the text is drawn on top of it.
-    assert_eq!(first_fill_rect(&content), [0.0, 0.0, 260.0, 40.0], "{content}");
+    assert_eq!(
+        first_fill_rect(&content),
+        [0.0, 0.0, 260.0, 40.0],
+        "{content}"
+    );
     assert!(content.contains("0 0 0 rg\nBT\n"), "{content}");
 
     let clear = exported_annotation(&pdf, "clear");
-    assert!(clear.get(b"C").is_err(), "no colour in the XFDF means no /C");
+    assert!(
+        clear.get(b"C").is_err(),
+        "no colour in the XFDF means no /C"
+    );
     assert!(!appearance_content(&pdf, clear).contains(" re\nf\n"));
 }
 
@@ -771,24 +822,60 @@ fn freetext_background_covers_the_whole_box_and_is_painted_once() {
         let dict = exported_annotation(&pdf, name);
         let content = appearance_content(&pdf, dict);
         // The fill comes first, right after the opacity state, before any border or callout line.
-        assert!(content.starts_with("q\n/Opacity gs\n1 0.9019608 0.63529414 rg\n"), "{name}: {content}");
+        assert!(
+            content.starts_with("q\n/Opacity gs\n1 0.9019608 0.63529414 rg\n"),
+            "{name}: {content}"
+        );
         let [x, y, width, height] = first_fill_rect(&content);
-        assert!(width == box_width && height == box_height && x >= 0.0 && y >= 0.0, "{name}: {x} {y} {width} {height}");
+        assert!(
+            width == box_width && height == box_height && x >= 0.0 && y >= 0.0,
+            "{name}: {x} {y} {width} {height}"
+        );
         // The nested text form carries no fill of its own.
-        let outer_id = dict.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+        let outer_id = dict
+            .get(b"AP")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"N")
+            .unwrap()
+            .as_reference()
+            .unwrap();
         let outer = pdf.get_object(outer_id).unwrap().as_stream().unwrap();
-        let nested_id = outer.dict.get(b"Resources").unwrap().as_dict().unwrap()
-            .get(b"XObject").unwrap().as_dict().unwrap().get(b"Text").unwrap().as_reference().unwrap();
+        let nested_id = outer
+            .dict
+            .get(b"Resources")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"XObject")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"Text")
+            .unwrap()
+            .as_reference()
+            .unwrap();
         let nested = pdf.get_object(nested_id).unwrap().as_stream().unwrap();
-        let nested_content = String::from_utf8_lossy(&nested.decompressed_content().unwrap_or_else(|_| nested.content.clone())).into_owned();
-        assert!(!nested_content.contains(" re\nf\n"), "{name}: {nested_content}");
+        let nested_content = String::from_utf8_lossy(
+            &nested
+                .decompressed_content()
+                .unwrap_or_else(|_| nested.content.clone()),
+        )
+        .into_owned();
+        assert!(
+            !nested_content.contains(" re\nf\n"),
+            "{name}: {nested_content}"
+        );
     }
 }
 
 #[test]
 fn freetext_without_text_still_gets_its_background() {
     // An empty FreeText with a colour is a coloured box, which is what WebViewer shows for it.
-    let document = strict_parse(r##"<freetext name="swatch" page="0" rect="0,0,80,30" color="#FFDD4A"><contents></contents></freetext>"##);
+    let document = strict_parse(
+        r##"<freetext name="swatch" page="0" rect="0,0,80,30" color="#FFDD4A"><contents></contents></freetext>"##,
+    );
     let pdf = lopdf::Document::load(export_new(&document).path()).unwrap();
     let content = appearance_content(&pdf, exported_annotation(&pdf, "swatch"));
     assert!(content.starts_with("q\n1 "), "{content}");
@@ -798,7 +885,9 @@ fn freetext_without_text_still_gets_its_background() {
 
 #[test]
 fn freetext_background_is_painted_under_cjk_glyphs() {
-    let document = strict_parse(r##"<freetext name="cjk" page="0" rect="0,0,200,40" color="#FFE6A2"><contents>带底色的中文</contents></freetext>"##);
+    let document = strict_parse(
+        r##"<freetext name="cjk" page="0" rect="0,0,200,40" color="#FFE6A2"><contents>带底色的中文</contents></freetext>"##,
+    );
     let file = NamedTempFile::new().unwrap();
     // Drawing CJK text needs a Chinese font on the machine; without one the library reports it.
     if let Err(error) = PdfAnnotationExporter::new().export_to_new_pdf(&document, file.path()) {
@@ -808,7 +897,10 @@ fn freetext_background_is_painted_under_cjk_glyphs() {
     let pdf = lopdf::Document::load(file.path()).unwrap();
     let content = appearance_content(&pdf, exported_annotation(&pdf, "cjk"));
     // The background comes first, then the text colour the glyphs are filled with.
-    assert!(content.starts_with("q\n1 0.9019608 0.63529414 rg\n0 0 200 40 re\nf\n0 0 0 rg\n"), "{content}");
+    assert!(
+        content.starts_with("q\n1 0.9019608 0.63529414 rg\n0 0 200 40 re\nf\n0 0 0 rg\n"),
+        "{content}"
+    );
     assert!(content.contains("f\nQ\n"), "{content}");
 }
 
@@ -830,21 +922,52 @@ fn freetext_border_color_is_not_overwritten_by_the_text_color() {
     let file = export_new(&document);
     let pdf = lopdf::Document::load(file.path()).unwrap();
     let dict = exported_annotation(&pdf, "wv");
-    assert_eq!(text_of(dict, b"DA"), b"0.894 0.259 0.204 rg /Helvetica 12 Tf");
+    assert_eq!(
+        text_of(dict, b"DA"),
+        b"0.894 0.259 0.204 rg /Helvetica 12 Tf"
+    );
     // No width in the XFDF means 1, so this border really is drawn.
     assert_eq!(border_width(dict), 1.0);
     let content = appearance_content(&pdf, dict);
     assert!(content.contains("0.894 0.259 0.204 RG"), "{content}");
-    assert_eq!(content.matches(" RG\n").count(), 1, "only the border is stroked: {content}");
+    assert_eq!(
+        content.matches(" RG\n").count(),
+        1,
+        "only the border is stroked: {content}"
+    );
     // The text keeps its own colour.
-    let text_id = dict.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+    let text_id = dict
+        .get(b"AP")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"N")
+        .unwrap()
+        .as_reference()
+        .unwrap();
     let text = pdf.get_object(text_id).unwrap().as_stream().unwrap();
     let resources = text.dict.get(b"Resources").unwrap().as_dict().unwrap();
-    let inner = resources.get(b"XObject").unwrap().as_dict().unwrap().get(b"Text").unwrap().as_reference().unwrap();
-    let inner = String::from_utf8_lossy(&pdf.get_object(inner).unwrap().as_stream().unwrap().content).into_owned();
-    assert!(inner.contains(" rg\n") && !inner.contains("0.894"), "{inner}");
+    let inner = resources
+        .get(b"XObject")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"Text")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let inner =
+        String::from_utf8_lossy(&pdf.get_object(inner).unwrap().as_stream().unwrap().content)
+            .into_owned();
+    assert!(
+        inner.contains(" rg\n") && !inner.contains("0.894"),
+        "{inner}"
+    );
     // /DS already carries the text colour WebViewer reads, so nothing else is needed.
-    assert_eq!(text_of(dict, b"DS"), b"font: Helvetica 12pt; text-align: left; color: #216EDC");
+    assert_eq!(
+        text_of(dict, b"DS"),
+        b"font: Helvetica 12pt; text-align: left; color: #216EDC"
+    );
     assert!(dict.get(b"TextColor").is_err());
 }
 
@@ -859,17 +982,35 @@ fn freetext_text_color_reaches_the_pdf_without_borrowing_the_border_color() {
     let file = export_new(&document);
     let pdf = lopdf::Document::load(file.path()).unwrap();
     let style = exported_annotation(&pdf, "style");
-    assert_eq!(text_of(style, b"DS"), b"font: Helvetica 12pt; text-align: left; color: #216EDC;");
+    assert_eq!(
+        text_of(style, b"DS"),
+        b"font: Helvetica 12pt; text-align: left; color: #216EDC;"
+    );
     assert!(style.get(b"TextColor").is_err());
     let plain = exported_annotation(&pdf, "plain");
     assert_eq!(text_of(plain, b"DS"), b"color: #216EDC;");
-    assert_eq!(text_of(plain, b"DA"), b"/Helvetica 12 Tf", "no border colour was given, none is invented");
+    assert_eq!(
+        text_of(plain, b"DA"),
+        b"/Helvetica 12 Tf",
+        "no border colour was given, none is invented"
+    );
     assert!(plain.get(b"TextColor").is_err());
     // A conflicting style colour cannot be overridden through /DS: /TextColor is the one WebViewer
     // reads first.
     let conflict = exported_annotation(&pdf, "conflict");
-    assert_eq!(text_of(conflict, b"DS"), b"font: Helvetica 12pt; color: #FF0000");
-    assert_eq!(conflict.get(b"TextColor").unwrap().as_array().unwrap().len(), 3);
+    assert_eq!(
+        text_of(conflict, b"DS"),
+        b"font: Helvetica 12pt; color: #FF0000"
+    );
+    assert_eq!(
+        conflict
+            .get(b"TextColor")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
     // The fallback already yields this colour, so the style string is left alone.
     let same = exported_annotation(&pdf, "same");
     assert!(same.get(b"DS").is_err());
@@ -880,7 +1021,11 @@ fn freetext_text_color_reaches_the_pdf_without_borrowing_the_border_color() {
         _ => panic!("expected freetext {name}"),
     };
     for name in ["style", "plain", "conflict", "same"] {
-        assert_eq!(text_color(&loaded, name), text_color(&document, name), "{name}");
+        assert_eq!(
+            text_color(&loaded, name),
+            text_color(&document, name),
+            "{name}"
+        );
     }
     assert_eq!(text_color(&loaded, "conflict").as_deref(), Some("#216EDC"));
 }
@@ -908,15 +1053,37 @@ fn freetext_width_defaults_to_one_but_only_a_border_color_draws_a_border() {
         .map(|name| {
             let dict = exported_annotation(&pdf, name);
             let content = appearance_content(&pdf, dict);
-            (border_width(dict), content.contains(" RG\n"), content.contains("0 1 0 RG"))
+            (
+                border_width(dict),
+                content.contains(" RG\n"),
+                content.contains("0 1 0 RG"),
+            )
         })
         .collect();
-    assert_eq!(exported, [(1.0, false, false), (3.0, false, false), (0.0, false, false), (1.0, true, true)]);
-    assert_eq!(text_of(exported_annotation(&pdf, "bare"), b"DA"), b"/Helvetica 12 Tf");
-    assert_eq!(text_of(exported_annotation(&pdf, "font-only"), b"DA"), b"/Courier 14 Tf");
+    assert_eq!(
+        exported,
+        [
+            (1.0, false, false),
+            (3.0, false, false),
+            (0.0, false, false),
+            (1.0, true, true)
+        ]
+    );
+    assert_eq!(
+        text_of(exported_annotation(&pdf, "bare"), b"DA"),
+        b"/Helvetica 12 Tf"
+    );
+    assert_eq!(
+        text_of(exported_annotation(&pdf, "font-only"), b"DA"),
+        b"/Courier 14 Tf"
+    );
     // The default is not written back on WebViewer's behalf; a width that was given is.
     let output = document.to_xfdf_string().unwrap();
-    assert!(!start_tag(&output, "bare").contains("width="), "{}", start_tag(&output, "bare"));
+    assert!(
+        !start_tag(&output, "bare").contains("width="),
+        "{}",
+        start_tag(&output, "bare")
+    );
     assert!(start_tag(&output, "font-only").contains(r#"width="3""#));
     assert!(start_tag(&output, "zero").contains(r#"width="0""#));
     assert!(start_tag(&output, "one").contains(r#"width="1""#));
@@ -941,23 +1108,36 @@ fn callout_without_a_border_color_keeps_its_line() {
 #[test]
 fn grouped_reply_type_is_spelled_the_way_webviewer_checks_it() {
     // WebViewer compares replyType with the lower-case "group" (case-sensitive); the PDF name is /Group.
-    let parent = |name: &str| Object::Dictionary(Dictionary::from_iter([
-        (b"NM".to_vec(), PdfString(name.as_bytes().to_vec(), StringFormat::Literal)),
-    ]));
-    let group = annotation("Text", vec![
-        (b"NM", PdfString(b"child".to_vec(), StringFormat::Literal)),
-        (b"IRT", parent("note")),
-        (b"RT", Name(b"Group".to_vec())),
-    ]);
-    let reply = annotation("Text", vec![
-        (b"NM", PdfString(b"reply".to_vec(), StringFormat::Literal)),
-        (b"IRT", parent("note")),
-        (b"RT", Name(b"R".to_vec())),
-    ]);
+    let parent = |name: &str| {
+        Object::Dictionary(Dictionary::from_iter([(
+            b"NM".to_vec(),
+            PdfString(name.as_bytes().to_vec(), StringFormat::Literal),
+        )]))
+    };
+    let group = annotation(
+        "Text",
+        vec![
+            (b"NM", PdfString(b"child".to_vec(), StringFormat::Literal)),
+            (b"IRT", parent("note")),
+            (b"RT", Name(b"Group".to_vec())),
+        ],
+    );
+    let reply = annotation(
+        "Text",
+        vec![
+            (b"NM", PdfString(b"reply".to_vec(), StringFormat::Literal)),
+            (b"IRT", parent("note")),
+            (b"RT", Name(b"R".to_vec())),
+        ],
+    );
     let file = pdf_with(vec![group, reply], false);
     let document = load_annotations_from_pdf(file.path()).unwrap();
     let output = document.to_xfdf_string().unwrap();
-    assert!(start_tag(&output, "child").contains(r#"inreplyto="note" replyType="group""#), "{}", start_tag(&output, "child"));
+    assert!(
+        start_tag(&output, "child").contains(r#"inreplyto="note" replyType="group""#),
+        "{}",
+        start_tag(&output, "child")
+    );
     assert!(start_tag(&output, "reply").contains(r#"replyType="R""#));
 }
 
@@ -974,7 +1154,10 @@ fn the_width_marker_is_not_an_unmapped_extension() {
     );
     let extended = parse(r##"<square name="s" page="0" rect="0,0,100,50" vendor-token="abc"/>"##);
     assert!(
-        extended.pdf_conversion_warnings().iter().any(|w| w.contains("未映射的扩展")),
+        extended
+            .pdf_conversion_warnings()
+            .iter()
+            .any(|w| w.contains("未映射的扩展")),
         "{:?}",
         extended.pdf_conversion_warnings()
     );

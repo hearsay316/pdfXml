@@ -114,8 +114,8 @@ pub use annotation::*;
 pub use error::{PdfXmlError, Result};
 pub use pdf::{PdfAnnotationExporter, PdfReadReport, SkippedAnnotation};
 pub use xfdf::{
-    LinkPageNumbering, XfdfDiagnostic, XfdfDiagnosticCode, XfdfDiagnosticSeverity,
-    XfdfDocument, XfdfField, XfdfIds, XfdfParseMode, XfdfParseOptions, XfdfParseReport, XFDF_NAMESPACE,
+    LinkPageNumbering, XfdfDiagnostic, XfdfDiagnosticCode, XfdfDiagnosticSeverity, XfdfDocument,
+    XfdfField, XfdfIds, XfdfParseMode, XfdfParseOptions, XfdfParseReport, XFDF_NAMESPACE,
 };
 
 use std::fs;
@@ -142,7 +142,12 @@ pub fn load_xfdf(path: impl AsRef<Path>) -> Result<XfdfDocument> {
     let report = load_xfdf_with_options(path, &XfdfParseOptions::default())?;
     for diagnostic in &report.diagnostics {
         if diagnostic.severity == XfdfDiagnosticSeverity::Warning {
-            log::warn!("XFDF {:?} at byte {}: {}", diagnostic.code, diagnostic.byte_offset, diagnostic.message);
+            log::warn!(
+                "XFDF {:?} at byte {}: {}",
+                diagnostic.code,
+                diagnostic.byte_offset,
+                diagnostic.message
+            );
         }
     }
     Ok(report.document)
@@ -189,11 +194,13 @@ pub fn load_xfdf_with_options(
         .map_err(|error| PdfXmlError::PdfProcessing(format!("读取 XFDF 文件失败: {error}")))?;
     if bytes.len() > options.max_input_bytes {
         return Err(PdfXmlError::InvalidXfdfFormat(format!(
-            "XML 超过输入字节限制 {}", options.max_input_bytes
+            "XML 超过输入字节限制 {}",
+            options.max_input_bytes
         )));
     }
-    let content = String::from_utf8(bytes)
-        .map_err(|error| PdfXmlError::InvalidXfdfFormat(format!("XFDF 必须是有效 UTF-8 文本: {error}")))?;
+    let content = String::from_utf8(bytes).map_err(|error| {
+        PdfXmlError::InvalidXfdfFormat(format!("XFDF 必须是有效 UTF-8 文本: {error}"))
+    })?;
     XfdfDocument::parse_with_options(&content, options)
 }
 

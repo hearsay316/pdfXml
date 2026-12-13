@@ -330,11 +330,7 @@ impl PdfXmlGuiApp {
                     .h_flex()
                     .items_center()
                     .gap_1()
-                    .child(
-                        Icon::new(icon)
-                            .xsmall()
-                            .text_color(theme.muted_foreground),
-                    )
+                    .child(Icon::new(icon).xsmall().text_color(theme.muted_foreground))
                     .child(
                         Label::new(title)
                             .text_xs()
@@ -447,11 +443,7 @@ impl Render for PdfXmlGuiApp {
             } else {
                 1
             })
-            .child(
-                Tab::new()
-                    .label("XFDF → PDF")
-                    .icon(IconName::FileText),
-            )
+            .child(Tab::new().label("XFDF → PDF").icon(IconName::FileText))
             .child(Tab::new().label("PDF → XFDF").icon(IconName::File))
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
                 let mode = if *ix == 0 {
@@ -606,11 +598,7 @@ impl Render for PdfXmlGuiApp {
             .bg(status_color.opacity(0.08))
             .border_1()
             .border_color(status_color.opacity(0.25))
-            .child(
-                Icon::new(status_icon)
-                    .xsmall()
-                    .text_color(status_color),
-            )
+            .child(Icon::new(status_icon).xsmall().text_color(status_color))
             .child(
                 Label::new(status_text)
                     .text_sm()

@@ -151,8 +151,15 @@ fn main() -> Result<()> {
             .init();
     }
 
-    let input_path = resolve_existing_path(&args.input)
-        .ok_or_else(|| anyhow::anyhow!("输入文件不存在: {:?}（当前目录: {}）", args.input, env::current_dir().map(|p| p.display().to_string()).unwrap_or_else(|_| "<unknown>".to_string())))?;
+    let input_path = resolve_existing_path(&args.input).ok_or_else(|| {
+        anyhow::anyhow!(
+            "输入文件不存在: {:?}（当前目录: {}）",
+            args.input,
+            env::current_dir()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "<unknown>".to_string())
+        )
+    })?;
 
     let output_path = match &args.output {
         Some(path) => resolve_output_path(path),
@@ -181,7 +188,11 @@ fn main() -> Result<()> {
                 "跳过第 {} 页的 {} 注释{}: {}",
                 skipped.page + 1,
                 skipped.subtype,
-                skipped.name.as_deref().map(|name| format!(" {name:?}")).unwrap_or_default(),
+                skipped
+                    .name
+                    .as_deref()
+                    .map(|name| format!(" {name:?}"))
+                    .unwrap_or_default(),
                 skipped.reason
             );
         }
@@ -193,7 +204,10 @@ fn main() -> Result<()> {
         println!("\n导出摘要:");
         println!("  - 注释总数: {}", xfdf_doc.annotations.len());
         if !report.skipped.is_empty() {
-            println!("  - 跳过: {} 条（不支持的类型或读不了的字段，见上方警告）", report.skipped.len());
+            println!(
+                "  - 跳过: {} 条（不支持的类型或读不了的字段，见上方警告）",
+                report.skipped.len()
+            );
         }
         return Ok(());
     }
@@ -217,8 +231,10 @@ fn main() -> Result<()> {
     let report = load_xfdf_with_options(&input_path, &options)?;
     for diagnostic in &report.diagnostics {
         if diagnostic.severity == XfdfDiagnosticSeverity::Warning {
-            warn!("XFDF {:?} <{}> at byte {}: {}",
-                diagnostic.code, diagnostic.element, diagnostic.byte_offset, diagnostic.message);
+            warn!(
+                "XFDF {:?} <{}> at byte {}: {}",
+                diagnostic.code, diagnostic.element, diagnostic.byte_offset, diagnostic.message
+            );
         }
     }
     let xfdf_doc = report.document;
@@ -279,12 +295,23 @@ mod tests {
 
     #[test]
     fn strict_is_opt_in_and_available_for_xfdf_input() {
-        assert!(!Args::try_parse_from(["pdfxml", "--input", "input.xfdf"]).unwrap().strict);
-        assert!(Args::try_parse_from(["pdfxml", "--input", "input.xfdf", "--strict"]).unwrap().strict);
+        assert!(
+            !Args::try_parse_from(["pdfxml", "--input", "input.xfdf"])
+                .unwrap()
+                .strict
+        );
+        assert!(
+            Args::try_parse_from(["pdfxml", "--input", "input.xfdf", "--strict"])
+                .unwrap()
+                .strict
+        );
     }
 
     #[test]
     fn strict_does_not_claim_to_validate_pdf_input() {
-        assert!(Args::try_parse_from(["pdfxml", "--input", "input.pdf", "--from-pdf", "--strict"]).is_err());
+        assert!(
+            Args::try_parse_from(["pdfxml", "--input", "input.pdf", "--from-pdf", "--strict"])
+                .is_err()
+        );
     }
 }

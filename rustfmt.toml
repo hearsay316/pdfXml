@@ -1,0 +1,3 @@
+# 代码格式用 rustfmt 的默认设置。
+# 运行 cargo fmt --all 格式化；运行 cargo fmt --all -- --check 检查，CI 跑的是这一条。
+# 要改设置就写在这里。不要用只能在 nightly 上用的选项，stable 版会报警告。

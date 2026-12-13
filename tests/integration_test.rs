@@ -90,9 +90,12 @@ fn test_round_trip_pdf_to_xfdf() {
     let output_path = output_file.path().to_path_buf();
 
     let mut exporter = PdfAnnotationExporter::new();
-    exporter.export_to_new_pdf(&doc, &output_path).expect("Failed to export pdf");
+    exporter
+        .export_to_new_pdf(&doc, &output_path)
+        .expect("Failed to export pdf");
 
-    let loaded = load_annotations_from_pdf(&output_path).expect("Failed to load annotations from pdf");
+    let loaded =
+        load_annotations_from_pdf(&output_path).expect("Failed to load annotations from pdf");
     assert_eq!(loaded.annotations.len(), 3);
     assert_eq!(loaded.total_pages(), 2);
 
@@ -119,12 +122,17 @@ fn test_round_trip_freetext_textcolor_pdf_to_xfdf() {
     let output_path = output_file.path().to_path_buf();
 
     let mut exporter = PdfAnnotationExporter::new();
-    exporter.export_to_new_pdf(&doc, &output_path).expect("Failed to export freetext pdf");
+    exporter
+        .export_to_new_pdf(&doc, &output_path)
+        .expect("Failed to export freetext pdf");
 
-    let loaded = load_annotations_from_pdf(&output_path).expect("Failed to load freetext annotations from pdf");
+    let loaded = load_annotations_from_pdf(&output_path)
+        .expect("Failed to load freetext annotations from pdf");
     assert_eq!(loaded.annotations.len(), 1);
 
-    let xml = loaded.to_xfdf_string().expect("Failed to serialize freetext xfdf");
+    let xml = loaded
+        .to_xfdf_string()
+        .expect("Failed to serialize freetext xfdf");
     assert!(xml.contains("<freetext"));
     assert!(xml.contains("TextColor=\"#FF0000\""));
     assert!(xml.contains("color=\"#0000FF\""));
@@ -147,10 +155,15 @@ fn test_round_trip_freetext_textcolor_precedes_color() {
     let output_path = output_file.path().to_path_buf();
 
     let mut exporter = PdfAnnotationExporter::new();
-    exporter.export_to_new_pdf(&doc, &output_path).expect("Failed to export freetext priority pdf");
+    exporter
+        .export_to_new_pdf(&doc, &output_path)
+        .expect("Failed to export freetext priority pdf");
 
-    let loaded = load_annotations_from_pdf(&output_path).expect("Failed to load freetext priority annotations from pdf");
-    let xml = loaded.to_xfdf_string().expect("Failed to serialize freetext priority xfdf");
+    let loaded = load_annotations_from_pdf(&output_path)
+        .expect("Failed to load freetext priority annotations from pdf");
+    let xml = loaded
+        .to_xfdf_string()
+        .expect("Failed to serialize freetext priority xfdf");
 
     assert!(xml.contains("TextColor=\"#112233\""));
     assert!(xml.contains("color=\"#00FF00\""));
@@ -177,9 +190,12 @@ fn test_round_trip_popup_name_and_opacity() {
     let output_path = output_file.path().to_path_buf();
 
     let mut exporter = PdfAnnotationExporter::new();
-    exporter.export_to_new_pdf(&doc, &output_path).expect("Failed to export popup pdf");
+    exporter
+        .export_to_new_pdf(&doc, &output_path)
+        .expect("Failed to export popup pdf");
 
-    let loaded = load_annotations_from_pdf(&output_path).expect("Failed to load popup annotations from pdf");
+    let loaded =
+        load_annotations_from_pdf(&output_path).expect("Failed to load popup annotations from pdf");
     assert_eq!(loaded.annotations.len(), 2);
 
     let text = loaded
@@ -239,7 +255,8 @@ fn test_export_to_existing_pdf_appends_missing_pages() {
         .export_to_existing_pdf(&merge_doc, input_file.path(), output_file.path())
         .expect("Failed to merge annotations into existing pdf");
 
-    let loaded = load_annotations_from_pdf(output_file.path()).expect("Failed to load merged annotations");
+    let loaded =
+        load_annotations_from_pdf(output_file.path()).expect("Failed to load merged annotations");
     assert_eq!(loaded.annotations.len(), 1);
     assert_eq!(loaded.total_pages(), 2);
     assert_eq!(loaded.annotations[0].page(), 1);
@@ -250,9 +267,12 @@ fn classic_xref_pdf() -> Vec<u8> {
         r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots>
         <text name="original" page="0" rect="10,10,30,30"><contents>original note</contents></text>
         </annots></xfdf>"#,
-    ).unwrap();
+    )
+    .unwrap();
     let source = NamedTempFile::new().unwrap();
-    PdfAnnotationExporter::new().export_to_new_pdf(&annotations, source.path()).unwrap();
+    PdfAnnotationExporter::new()
+        .export_to_new_pdf(&annotations, source.path())
+        .unwrap();
     let mut document = lopdf::Document::load(source.path()).unwrap();
     document.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
     let mut bytes = Vec::new();
@@ -271,14 +291,20 @@ fn inline_xref_pdf(separator: u8, suffix: &[u8]) -> Vec<u8> {
 
 #[test]
 fn test_pdf_input_inline_xref_and_webfastload() {
-    let bytes = inline_xref_pdf(b' ', b"\nWebFastLoad\xEF\xBB\xBF<FileProperty><FileName>sample</FileName></FileProperty>");
+    let bytes = inline_xref_pdf(
+        b' ',
+        b"\nWebFastLoad\xEF\xBB\xBF<FileProperty><FileName>sample</FileName></FileProperty>",
+    );
     assert!(lopdf::Document::load_mem(&bytes).is_err());
     let input = NamedTempFile::new().unwrap();
     fs::write(input.path(), &bytes).unwrap();
 
     let loaded = load_annotations_from_pdf(input.path()).unwrap();
     assert_eq!(loaded.annotations.len(), 1);
-    assert_eq!(loaded.annotations[0].base().name.as_deref(), Some("original"));
+    assert_eq!(
+        loaded.annotations[0].base().name.as_deref(),
+        Some("original")
+    );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }
 
@@ -293,14 +319,24 @@ fn test_pdf_input_inline_xref_merge_preserves_content_and_source() {
             r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots>
             <text name="added" page="0" rect="40,40,60,60"><contents>added note</contents></text>
             </annots></xfdf>"#,
-        ).unwrap();
-        PdfAnnotationExporter::new().export_to_existing_pdf(&added, input.path(), output.path()).unwrap();
+        )
+        .unwrap();
+        PdfAnnotationExporter::new()
+            .export_to_existing_pdf(&added, input.path(), output.path())
+            .unwrap();
 
         let merged = lopdf::Document::load(output.path()).unwrap();
         assert_eq!(merged.get_pages().len(), 1);
-        assert!(merged.extract_text(&[1]).unwrap().contains("Annotations - Page 1"));
+        assert!(merged
+            .extract_text(&[1])
+            .unwrap()
+            .contains("Annotations - Page 1"));
         let loaded = load_annotations_from_pdf(output.path()).unwrap();
-        let names: Vec<_> = loaded.annotations.iter().map(|annotation| annotation.base().name.as_deref()).collect();
+        let names: Vec<_> = loaded
+            .annotations
+            .iter()
+            .map(|annotation| annotation.base().name.as_deref())
+            .collect();
         assert_eq!(names, vec![Some("original"), Some("added")]);
         assert_eq!(fs::read(input.path()).unwrap(), bytes);
     }
@@ -313,14 +349,23 @@ fn test_pdf_input_standard_xref_accepts_webfastload_without_fallback() {
     assert!(lopdf::Document::load_mem(&bytes).is_ok());
     let input = NamedTempFile::new().unwrap();
     fs::write(input.path(), &bytes).unwrap();
-    assert_eq!(load_annotations_from_pdf(input.path()).unwrap().annotations.len(), 1);
+    assert_eq!(
+        load_annotations_from_pdf(input.path())
+            .unwrap()
+            .annotations
+            .len(),
+        1
+    );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }
 
 #[test]
 fn test_pdf_input_invalid_xref_does_not_overwrite_output() {
     let mut bytes = inline_xref_pdf(b' ', b"");
-    let startxref = bytes.windows(9).rposition(|window| window == b"startxref").unwrap();
+    let startxref = bytes
+        .windows(9)
+        .rposition(|window| window == b"startxref")
+        .unwrap();
     bytes[startxref + 10] = b'x';
     let input = NamedTempFile::new().unwrap();
     let output = NamedTempFile::new().unwrap();
@@ -328,7 +373,9 @@ fn test_pdf_input_invalid_xref_does_not_overwrite_output() {
     fs::write(output.path(), b"keep existing output").unwrap();
 
     assert!(load_annotations_from_pdf(input.path()).is_err());
-    assert!(PdfAnnotationExporter::new().export_to_existing_pdf(&XfdfDocument::default(), input.path(), output.path()).is_err());
+    assert!(PdfAnnotationExporter::new()
+        .export_to_existing_pdf(&XfdfDocument::default(), input.path(), output.path())
+        .is_err());
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
     assert_eq!(fs::read(output.path()).unwrap(), b"keep existing output");
 }
@@ -348,9 +395,18 @@ fn test_pdf_input_inline_xref_preserves_stream_bytes() {
     let mut document = lopdf::Document::load_mem(&classic_xref_pdf()).unwrap();
     let page_id = document.get_pages()[&1];
     let stream_id = document.get_page_contents(page_id)[0];
-    let mut content = document.get_object(stream_id).unwrap().as_stream().unwrap().content.clone();
+    let mut content = document
+        .get_object(stream_id)
+        .unwrap()
+        .as_stream()
+        .unwrap()
+        .content
+        .clone();
     content.extend_from_slice(b"\n% xref 0 175\n% startxref\n% %%EOF\n");
-    document.set_object(stream_id, lopdf::Stream::new(lopdf::Dictionary::new(), content.clone()));
+    document.set_object(
+        stream_id,
+        lopdf::Stream::new(lopdf::Dictionary::new(), content.clone()),
+    );
     let mut bytes = Vec::new();
     document.save_to(&mut bytes).unwrap();
     let xref_start = lopdf::Document::load_mem(&bytes).unwrap().xref_start;
@@ -359,12 +415,20 @@ fn test_pdf_input_inline_xref_preserves_stream_bytes() {
     let input = NamedTempFile::new().unwrap();
     let output = NamedTempFile::new().unwrap();
     fs::write(input.path(), &bytes).unwrap();
-    PdfAnnotationExporter::new().export_to_existing_pdf(
-        &XfdfDocument::default(), input.path(), output.path(),
-    ).unwrap();
+    PdfAnnotationExporter::new()
+        .export_to_existing_pdf(&XfdfDocument::default(), input.path(), output.path())
+        .unwrap();
 
     let merged = lopdf::Document::load(output.path()).unwrap();
-    assert_eq!(merged.get_object(stream_id).unwrap().as_stream().unwrap().content, content);
+    assert_eq!(
+        merged
+            .get_object(stream_id)
+            .unwrap()
+            .as_stream()
+            .unwrap()
+            .content,
+        content
+    );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }
 
@@ -376,7 +440,10 @@ fn test_pdf_input_inline_xref_with_header_prefix() {
     fs::write(input.path(), &bytes).unwrap();
     let loaded = load_annotations_from_pdf(input.path()).unwrap();
     assert_eq!(loaded.annotations.len(), 1);
-    assert_eq!(loaded.annotations[0].base().name.as_deref(), Some("original"));
+    assert_eq!(
+        loaded.annotations[0].base().name.as_deref(),
+        Some("original")
+    );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }
 
@@ -384,13 +451,25 @@ fn test_pdf_input_inline_xref_with_header_prefix() {
 fn test_pdf_input_inline_xref_uses_latest_incremental_revision() {
     let previous_bytes = classic_xref_pdf();
     let previous_document = lopdf::Document::load_mem(&previous_bytes).unwrap();
-    let annotation_id = previous_document.objects.iter().find_map(|(object_id, object)| {
-        let dictionary = object.as_dict().ok()?;
-        (dictionary.get(b"NM").ok()?.as_str().ok()? == b"original").then_some(*object_id)
-    }).unwrap();
-    let mut incremental = lopdf::IncrementalDocument::create_from(previous_bytes, previous_document);
-    incremental.opt_clone_object_to_new_document(annotation_id).unwrap();
-    incremental.new_document.get_object_mut(annotation_id).unwrap().as_dict_mut().unwrap()
+    let annotation_id = previous_document
+        .objects
+        .iter()
+        .find_map(|(object_id, object)| {
+            let dictionary = object.as_dict().ok()?;
+            (dictionary.get(b"NM").ok()?.as_str().ok()? == b"original").then_some(*object_id)
+        })
+        .unwrap();
+    let mut incremental =
+        lopdf::IncrementalDocument::create_from(previous_bytes, previous_document);
+    incremental
+        .opt_clone_object_to_new_document(annotation_id)
+        .unwrap();
+    incremental
+        .new_document
+        .get_object_mut(annotation_id)
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
         .set("Contents", lopdf::Object::string_literal("latest revision"));
     let mut bytes = Vec::new();
     incremental.save_to(&mut bytes).unwrap();
@@ -403,6 +482,9 @@ fn test_pdf_input_inline_xref_uses_latest_incremental_revision() {
     fs::write(input.path(), &bytes).unwrap();
     let loaded = load_annotations_from_pdf(input.path()).unwrap();
     assert_eq!(loaded.annotations.len(), 1);
-    assert_eq!(loaded.annotations[0].base().contents.as_deref(), Some("latest revision"));
+    assert_eq!(
+        loaded.annotations[0].base().contents.as_deref(),
+        Some("latest revision")
+    );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }

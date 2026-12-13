@@ -102,7 +102,9 @@ pub fn convert(
     match mode {
         ConversionMode::XfdfToPdf => {
             let report = read_xfdf(input_path.as_ref(), settings)?;
-            let mut warnings = report.diagnostics.iter()
+            let mut warnings = report
+                .diagnostics
+                .iter()
                 .filter(|diagnostic| diagnostic.severity == XfdfDiagnosticSeverity::Warning)
                 .map(|diagnostic| diagnostic.message.clone())
                 .collect::<Vec<_>>();
@@ -147,8 +149,17 @@ pub fn convert(
             } else {
                 let mut summary = format!("\n注意：跳过 {} 条读不了的批注：", report.skipped.len());
                 summary.push_str(
-                    &report.skipped.iter()
-                        .map(|skipped| format!("第 {} 页 {}（{}）", skipped.page + 1, skipped.subtype, skipped.reason))
+                    &report
+                        .skipped
+                        .iter()
+                        .map(|skipped| {
+                            format!(
+                                "第 {} 页 {}（{}）",
+                                skipped.page + 1,
+                                skipped.subtype,
+                                skipped.reason
+                            )
+                        })
                         .collect::<Vec<_>>()
                         .join("；"),
                 );
@@ -273,7 +284,10 @@ mod tests {
                 result.message
             );
             match read_xfdf(&input, *settings).unwrap().document.annotations[0] {
-                Annotation::Link(pdfxml::LinkAnnotation { target: Some(LinkTarget::Page { page, .. }), .. }) => page + 1,
+                Annotation::Link(pdfxml::LinkAnnotation {
+                    target: Some(LinkTarget::Page { page, .. }),
+                    ..
+                }) => page + 1,
                 ref other => panic!("expected a page link, got {other:?}"),
             }
         })
