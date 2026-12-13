@@ -72,7 +72,6 @@
         rect="320,400,550,480"
         title="孙七"
         date="D:20240101122000+08'00'"
-        color="#000000"
         defaultstyle="font: bold 14px Arial;"
         align="1">
       这是一个自由文本注释，

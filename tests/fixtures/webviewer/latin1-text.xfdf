@@ -2,6 +2,6 @@
 <xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">
   <annots>
     <text name="l1" page="0" rect="60,700,84,724" color="#FFFF00" flags="print" title="Zoë" subject="Résumé" date="D:20261212080000+08'00'"><contents>café 90° naïve ü ñ © „Quotes“</contents></text>
-    <freetext name="l2" page="0" rect="60,600,360,660" color="#000000" flags="print" title="Zoë" width="0"><contents>café 90° naïve ü ñ ©</contents></freetext>
+    <freetext name="l2" page="0" rect="60,600,360,660" flags="print" title="Zoë" width="0"><contents>café 90° naïve ü ñ ©</contents></freetext>
   </annots>
 </xfdf>
