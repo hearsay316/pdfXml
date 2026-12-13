@@ -2,7 +2,7 @@
 
 日期：2026-12-12
 分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本 0.2.0 已发布到 crates.io（标签 `0.2.0`，提交 `a49df5e`）。
-补充（2026-12-13）：第 8 节的 1、2、4 已经改掉，3 暂缓，记在第 11 节。这三项已经提交（`a2628fc`、`8d7d4c5`、`27a1125`），随 0.2.1 发布。
+补充（2026-12-13）：第 8 节的 1、2、4 已经改掉，3 暂缓，记在第 11 节。这三项已经提交（`a2628fc`、`8d7d4c5`、`27a1125`），随 0.2.1 发布了（标签 `0.2.1`，提交 `7950e10`）。
 关联：`WEBVIEWER_COMPATIBILITY_PLAN.md`（方案、决定和实机记录）、`SDK_GUIDE.md` 9.7 节、`ANNOTATION_SUPPORT.md`。
 
 ## 1. 这一轮做了什么
@@ -134,7 +134,7 @@
 
 ## 11. 2026-12-13 补充：第 8 节的 1、2、4
 
-三项都已改完并验证，分三个提交：`a2628fc`（`NaN`）、`8d7d4c5`（文字色）、`27a1125`（背景色）。**随 0.2.1 发布**。
+三项都已改完并验证，分三个提交：`a2628fc`（`NaN`）、`8d7d4c5`（文字色）、`27a1125`（背景色）。**0.2.1 已发布到 crates.io**（标签 `0.2.1`，提交 `7950e10`）。
 
 | 第 8 节 | 决定 | 怎么改的 | 回归测试 |
 |---|---|---|---|
@@ -229,3 +229,17 @@
 | `cargo publish -p pdfxml-cli --dry-run --allow-dirty --registry crates-io` | 失败，这是预期内的：它依赖的 `pdfxml = "0.2.1"`，要等库发到 crates.io 以后才选得到。库发出去以后再跑一遍 |
 
 cargo 另外提示一条清单警告，0.2.0 的清单也有：`homepage` 和 `repository` 写的是同一个地址。它不影响发布，清理清单的时候一起去掉。
+
+### 发布
+
+2026-12-13 发布。提交 `7950e10`（`chore(release): 准备 0.2.1`），标签 `0.2.1` 打在这个提交上，`master` 快进到同一个提交。
+
+| 步骤 | 结果 |
+|---|---|
+| `cargo publish -p pdfxml --registry crates-io` | 成功。34 个文件，4.2 MiB（压缩后 2.2 MiB） |
+| 等官方索引和 rsproxy 镜像都能查到 `pdfxml` 0.2.1 | 发完库第一次查，两个都有了 |
+| `cargo publish -p pdfxml-cli --dry-run --registry crates-io` | 通过。6 个文件，47.8 KiB（压缩后 15.3 KiB） |
+| `cargo publish -p pdfxml-cli --registry crates-io` | 成功 |
+| `git push --atomic origin master refs/tags/0.2.1` | 成功 |
+
+中间卡了一次：本机 `cargo login` 存的令牌是 4 月的旧令牌，crates.io 返回 `403 authentication failed`，试了两次都一样。重新登录以后才发出去。分支在这之前已经推送；标签和 `master` 等两个包都发出去以后才推。

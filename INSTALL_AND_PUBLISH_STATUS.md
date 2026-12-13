@@ -9,9 +9,9 @@
 
 ## 1. 当前推荐的使用方式
 
-`pdfxml` 和 `pdfxml-cli` 的 0.1.0、0.1.1、0.2.0 已经发布到 crates.io，直接从 crates.io 安装即可。
+`pdfxml` 和 `pdfxml-cli` 的 0.1.0、0.1.1、0.2.0、0.2.1 已经发布到 crates.io，直接从 crates.io 安装即可。
 
-0.2.1 还没有发布。要用比发布版更新的代码（包括 0.2.1 的内容），通过 Git 仓库（见 2.1 和 3.1）。
+要用比发布版更新的代码，通过 Git 仓库（见 2.1 和 3.1）。
 
 ---
 
@@ -19,7 +19,7 @@
 
 ### 2.1 通过 Git 直接安装
 
-发布版直接从 crates.io 安装：`cargo install pdfxml-cli`（目前是 0.2.0）。要装还没发布的 0.2.1，用 Git：
+发布版直接从 crates.io 安装：`cargo install pdfxml-cli`（目前是 0.2.1）。要用比发布版更新的代码，用 Git：
 
 ```bash
 cargo install --git https://github.com/hearsay316/pdfXml.git --package pdfxml-cli
@@ -55,7 +55,7 @@ cargo run -p pdfxml-cli -- -i exported.xfdf -t examples/WTchbOFP.pdf -o examples
 
 ### 3.1 通过 Git 依赖接入
 
-发布版直接写 `pdfxml = "0.2.0"`。要用还没发布的 0.2.1，在你的 `Cargo.toml` 里加入：
+发布版直接写 `pdfxml = "0.2.1"`。要用比发布版更新的代码，在你的 `Cargo.toml` 里加入：
 
 ```toml
 [dependencies]
@@ -154,7 +154,7 @@ pdfxml/
 
 - 已经可以通过 Git 安装 CLI
 - 已经可以通过 Git 依赖方式接入库
-- 0.1.0、0.1.1、0.2.0 已发布到 crates.io；0.2.1 已准备好，待发布
+- 0.1.0、0.1.1、0.2.0、0.2.1 已发布到 crates.io
 
 ### 6.2 为什么现在不急着发 crates.io
 
@@ -180,6 +180,7 @@ pdfxml/
 
 - `--registry crates-io` 要带上。cargo 里配了镜像时（`~/.cargo/config.toml` 里有 `[source.crates-io]` 的 `replace-with`），不带这个参数 `cargo publish` 会报错退出
 - 发布后不能删除，同一个版本号也不能重发，最多只能标记为撤回。上传前先加 `--dry-run` 空跑一遍
+- `include` 里只匹配根目录的文件名，前面要带斜杠（写成 `/README.md`）。不带的话，子目录里同名的文件也会进包。上传前看一眼打出来的文件数：0.2.1 的库包是 34 个，命令行包是 6 个
 
 ---
 
@@ -238,6 +239,6 @@ cargo package -p pdfxml --allow-dirty --list
 
 当前最稳妥的使用方式是：
 
-- **CLI：`cargo install pdfxml-cli`**（0.2.0）；要 0.2.1 就先通过 Git 安装
-- **库：`pdfxml = "0.2.0"`**；要 0.2.1 就先通过 Git 依赖
+- **CLI：`cargo install pdfxml-cli`**（0.2.1）
+- **库：`pdfxml = "0.2.1"`**
 - **发布：先发 `pdfxml`，再发 `pdfxml-cli`**
