@@ -13,6 +13,8 @@
 
   - 现行文档：开头带“给谁看”“适用”“更新”三样，按上面的标准检查。
     英文文档（文件名以 .en.md 结尾）只查链接和开头
+    两份首页是中文和英文写在同一个文件里的，用二级标题“## 中文”“## English”分开。
+    “## English”后面的一段只查链接和开头，命令照样运行
   - 历史记录：开头带一句“这是历史记录”，不检查。docs/history/ 下的都算
 
 用法（在仓库根目录运行）：
@@ -31,8 +33,8 @@
   - Rust 代码段是完整的程序：放进一个临时的项目里编译，在文档当时所在的目录里运行
   - 命令或程序后面紧跟的 text 代码段是预期的输出。里面的每一行都要在真实的输出里
     找到，“…”表示中间省略了一部分
-  - 文档里写明会失败的命令，在那一行末尾加注释“# 预期失败”。
-    只在某台机器上才能运行的命令，在那一行末尾加注释“# 不运行”
+  - 文档里写明会失败的命令，在那一行末尾加注释“# 预期失败”，英文段落里写“# expected to fail”。
+    只在某台机器上才能运行的命令，在那一行末尾加注释“# 不运行”，英文段落里写“# not run”
 
 要先运行 cargo build -p pdfxml-cli 编出命令行工具。编在别处的话，用环境变量 PDFXML_CLI
 指定可执行文件。Rust 程序要编译，所以 --run 第一次运行要等几分钟。
@@ -57,6 +59,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 文档里写的是“git clone 以后 cd pdfXml”，所以拷贝也叫这个名字
 REPO_DIR_NAME = "pdfXml"
 HISTORY_MARKER = "这是历史记录"
+# 中文和英文写在同一个文件里的文档，用这两个二级标题分开
+LANGUAGE_HEADING = re.compile(r"##\s+(中文|English)\s*#*\s*$")
 # 执行中的方案写在这里。它记录的是分析过程，不按使用文档的标准写。
 # 归档时加上历史记录那一行，移进 docs/history/，再从这里拿掉。
 NOT_CHECKED = set()
@@ -257,17 +261,48 @@ def check_paths(name, number, unit, allowed, problems):
             problems.append("%s:%d: 仓库里找不到这个路径：%s" % (name, number, content))
 
 
+def language_sections(name, lines):
+    """把一份文档按语言分段：[(语言, 起始行号)]，行号从 1 数，语言是 title、chinese 或 english。
+
+    中文和英文写在同一个文件里的文档（两份首页），用二级标题“## 中文”“## English”分开。
+    第一个这种标题前面是标题和切换语言的链接，算 title：不查用词、句子和开头。
+    没有这种标题的文档整份是一种语言：文件名以 .en.md 结尾的是英文，其余是中文。
+    """
+    sections, fenced = [], False
+    for number, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if is_fence(stripped):
+            fenced = not fenced
+        elif not fenced and LANGUAGE_HEADING.fullmatch(stripped):
+            sections.append(("chinese" if stripped.startswith("## 中文") else "english", number))
+    if not sections:
+        return [("english" if os.path.basename(name).endswith(".en.md") else "chinese", 1)]
+    return [("title", 1)] + sections
+
+
 def check_header(name, lines, problems):
-    """第一屏要有三样：给谁看、适用的版本、更新日期。返回这份文档算哪一类。"""
-    head = "\n".join(line for line in lines[:8] if line.strip())
-    if HISTORY_MARKER in head:
-        return "history"
-    english = os.path.basename(name).endswith(".en.md")
-    labels = ("for:", "applies to", "updated") if english else ("给谁看", "适用", "更新")
-    missing = [label for label in labels if label not in head.lower()]
-    if missing:
-        problems.append("%s:1: 开头缺少：%s" % (name, "、".join(label.strip() for label in missing)))
-    return "english" if english else "chinese"
+    """每个语言段的开头要有三样：给谁看、适用的版本、更新日期。返回按语言分段的列表，或者 "history"。"""
+    sections = language_sections(name, lines)
+    if len(sections) == 1:
+        language, start = sections[0]
+        head = [line for line in lines[:8] if line.strip()]
+        if HISTORY_MARKER in "\n".join(head):
+            return "history"
+        opened = [(language, start, head)]
+    else:
+        # 每个语言段自己的开头：标题以后的前 8 行，不算空行和单独一行的“---”
+        opened = []
+        for index, (language, start) in enumerate(sections):
+            if language == "title":
+                continue
+            end = sections[index + 1][1] if index + 1 < len(sections) else len(lines)
+            opened.append((language, start, [line for line in lines[start:end] if line.strip() and line.strip() != "---"][:8]))
+    for language, start, head in opened:
+        labels = ("for:", "applies to", "updated") if language == "english" else ("给谁看", "适用", "更新")
+        missing = [label for label in labels if label not in "\n".join(head).lower()]
+        if missing:
+            problems.append("%s:%d: 开头缺少：%s" % (name, start, "、".join(label.strip() for label in missing)))
+    return sections
 
 
 def commands_of(body):
@@ -283,8 +318,8 @@ def commands_of(body):
             continue
         whole = (pending or "") + content
         pending = None
-        expects_failure = bool(re.search(r"#\s*预期失败\s*$", whole))
-        never_run = bool(re.search(r"#\s*不运行", whole))
+        expects_failure = bool(re.search(r"#\s*(?:预期失败|expected to fail)\s*$", whole))
+        never_run = bool(re.search(r"#\s*(?:不运行|not run)", whole))
         commands.append((re.sub(r"\s+#.*$", "", whole), expects_failure, never_run))
     return commands
 
@@ -494,10 +529,19 @@ class Runner:
 def check_document(name, problems, anchors):
     path = os.path.join(ROOT, name)
     lines = read(path)
-    kind = check_header(name, lines, problems)
-    if kind == "history":
+    sections = check_header(name, lines, problems)
+    if sections == "history":
         return None
-    prose = kind == "chinese"
+
+    def chinese_at(number):
+        """这一行是不是在中文段里。中文段查用词和句子；英文段和开头的标题部分不查。"""
+        language = sections[0][0]
+        for candidate, start in sections:
+            if start <= number:
+                language = candidate
+        return language == "chinese"
+
+    prose = chinese_at(1)
     # 命令运行时生成的文件不在仓库里：文档里用注释说明，或者是文档让读者写的文件
     allowed = set()
     for group in NOT_IN_REPO.findall("\n".join(lines)):
@@ -516,6 +560,7 @@ def check_document(name, problems, anchors):
 
     for number, line in enumerate(lines, 1):
         stripped = line.strip()
+        prose = chinese_at(number)
         if is_fence(stripped):
             flush()
             fenced = not fenced
