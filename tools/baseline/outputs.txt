@@ -26,6 +26,7 @@ forward | tests/fixtures/webviewer/webviewer-command.xfdf | - | 0 | 45910e34716a
 roundtrip | tests/fixtures/webviewer/webviewer-command.xfdf | - | 0 | 155b407498c60fcadb4de32554b7a6b5dff5bb851e4c9981b9099662e641a487
 forward | tests/fixtures/webviewer/webviewer-export.xfdf | - | 0 | 45910e34716a250a9b6e6226f70fe727720666f43cfdd9399e1b4ef3d963bdb8
 roundtrip | tests/fixtures/webviewer/webviewer-export.xfdf | - | 0 | 155b407498c60fcadb4de32554b7a6b5dff5bb851e4c9981b9099662e641a487
+reverse | examples/skipped-annotations.pdf | - | 0 | f473c3ea7e580e09f44f9db4eb33027156c62f5f77e7bd66cab0e84877540415
 reverse | examples/samples/cnki-paper-annotated.pdf | - | 0 | 8a96ab2115cda2dfd0f8f2d8842c571b8d9dc1ca25e70ca7837197740e6e4eeb
 reverse | examples/samples/cnki-paper.pdf | - | 0 | 325b70720bd1288d58bc85cbf18b1f0fc5cd879606891b64ad73037df67db74c
 reverse | examples/samples/word-report-annotated.pdf | - | 0 | 13d8fa7160d1ab75209d1b90e64a16ba55af6768a71afda7b482fed15af76848

@@ -36,6 +36,7 @@ include = [
     "/examples/sample.xfdf",
     "/examples/interactive.xfdf",
     "/examples/advanced-annotations.xfdf",
+    "/examples/skipped-annotations.pdf",
 ]
 
 [workspace]
