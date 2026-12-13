@@ -2,6 +2,7 @@
 
 日期：2026-12-12
 分支：`gpui-0.1`，基于 `f969082`。改动已提交（`05878c0`），版本 0.2.0 已发布到 crates.io（标签 `0.2.0`，提交 `a49df5e`）。
+补充（2026-12-13）：第 8 节的 1、2、4 已经改掉，3 暂缓，记在第 11 节。这三项已经提交（`a2628fc`、`8d7d4c5`、`27a1125`），还没有发布。
 关联：`WEBVIEWER_COMPATIBILITY_PLAN.md`（方案、决定和实机记录）、`SDK_GUIDE.md` 9.7 节、`ANNOTATION_SUPPORT.md`。
 
 ## 1. 这一轮做了什么
@@ -20,7 +21,7 @@
 | 3 | 分组回复写成 `replyType="Group"`，WebViewer 用小写比较这个值 | 已改成 `group` | `grouped_reply_type_is_spelled_the_way_webviewer_checks_it` |
 | 4 | 内部标记 `_width-explicit` 被当成“未映射的扩展”，`pdf_conversion_warnings()` 多报一条 | 已改，不再报 | `the_width_marker_is_not_an_unmapped_extension` |
 | 5 | 自由文本的外观生成失败时降级范围过宽 | 已改。只有“内边距没留下文字区域”这一种情况不写外观并告警；找不到中文字体等错误照常报错 | `freetext_whose_appearance_cannot_be_drawn_keeps_its_properties_without_appearance` |
-| 6 | 链接目的地里的 `Zoom="NaN"` | **没改**，是 0.1.x 就有的设计，等你定，见第 8 节 | `link_convenience_attributes_are_normalized_and_unsafe_actions_are_not_implemented` |
+| 6 | 链接目的地里的 `Zoom="NaN"` | 2026-12-12 没改，等决定；2026-12-13 已改，`NaN` 和空串、`null` 一样处理，见第 11 节 | `nan_destination_parameters_mean_null` |
 
 ## 3. 两个决定及实现
 
@@ -39,6 +40,7 @@
 | 自由文本的文字色 | 依次取 `TextColor` 属性 / `/TextColor`、默认样式的 `color:` / `/DS`、默认外观串的 `rg`，最后是黑色。`TextColor` 压过默认样式里的颜色 |
 | 自由文本的线宽 | 没写 `width`、没有 `/BS` 时按 1；写 0 就是 0 |
 | 自由文本的边框 | 没有边框色就不画，线宽再大也不画 |
+| 自由文本的 `color` | 是背景色。没有边框色时它也是边框色。写成 `#000000` 就是不透明的黑底，没写文字色时文字也是黑的（2026-12-13 补测，见第 11 节） |
 | 页内链接的页码 | `Page` 从 1 起算，`Page="0"` 的链接不导入 |
 
 ## 5. 和 WebViewer 不一致的一处（有意保留）
@@ -91,6 +93,8 @@
 
 ## 8. 没改、等你定的
 
+> 2026-12-13 更新：1、2、4 已经按决定改掉，见第 11 节；3 暂缓，因为图形界面还没有发布。下面是当时的原文。
+
 1. **`Zoom="NaN"`。** WebViewer 会写出这种值。现在整条链接不转换并提示，严格模式下报错。要不要改成和空串一样，当作“沿用阅读器当前值”？
 2. **自由文本的背景色（#24）。** WebViewer 把 `color` 当背景色画出来；我们的 PDF 不画。跟它一致就要补上背景，不画的话带底色的文本框在 WebViewer 里少一块颜色。
 3. **图形界面的勾选项不会记住。** 每次启动都是从 1 起算，要用 0.1.x 的行为得每次手动勾。
@@ -127,3 +131,73 @@
 | `Cargo.lock` | 两个已被 crates.io 撤回的依赖换成未撤回的版本：测试依赖 `fastrand` 2.4.0 → 2.4.1；`pin-project-lite` 0.2.17 → 0.2.19（`chrono` 在 wasm 目标上带进来的）。锁文件里另有 3 个被撤回的包（`async-executor`、两个 `spin`）只属于图形界面的依赖链，不进发布包，没有动 |
 | `README.md`、`SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`cli/README.md`、`INSTALL_AND_PUBLISH_STATUS.md` | “当前源码、尚未发布”的说明改成 0.2.0，README 加了从 0.1.1 升级的说明 |
 | `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md` | 同步以上变化 |
+
+## 11. 2026-12-13 补充：第 8 节的 1、2、4
+
+三项都已改完并验证，分三个提交：`a2628fc`（`NaN`）、`8d7d4c5`（文字色）、`27a1125`（背景色）。**还没有发布**。
+
+| 第 8 节 | 决定 | 怎么改的 | 回归测试 |
+|---|---|---|---|
+| 1 `Zoom="NaN"` | 和空串、`null` 一样处理 | 目的地参数的值是 `NaN` 时不写这个参数，留给阅读器沿用当前值。`Zoom`、`Left`、`Top` 都适用。无穷大、超出单精度能表示的范围、其他乱写的值照旧报错 | `nan_destination_parameters_mean_null` |
+| 2 自由文本的背景色 | 跟 WebViewer 一致，画 | 写 PDF 时，外观流先把 `color` 铺满文本框，再画边框和文字。正文为空但写了颜色时，单独生成一块只有底色的外观。带引出线、内边距或透明度的复杂外观里底色只铺一次（在外层），内层的文字不再铺，免得半透明时叠深 | `freetext_background_is_painted_under_the_text`、`freetext_background_covers_the_whole_box_and_is_painted_once`、`freetext_without_text_still_gets_its_background`、`freetext_background_is_painted_under_cjk_glyphs` |
+| 4 文字色的最后一级回退 | 去掉 | 读 PDF 时不再把注释主色 `/C` 当文字色。`/TextColor`、`/DS` 的 `color:`、`/DA` 的 `rg` 都没有时文字色为空：写 PDF 按黑色，写 XFDF 不带 `TextColor` | `freetext_text_color_does_not_fall_back_to_the_annotation_colour` |
+| 3 图形界面的勾选项不记住 | 暂缓，图形界面还没发布 | 没改 | — |
+
+### 这一天在 WebViewer 12.2.1 里实测的
+
+不传 license key，在浏览器里加载 WebViewer 12.2.1，同一个页面。
+
+| 测什么 | 结果 |
+|---|---|
+| 导入 7 条自由文本：只带颜色、另带文字色、另带默认外观串、正文为空、带引出线、中文（这 6 条带浅色的 `color`），外加一条不带颜色的对照 | 颜色进了 `FillColor`，也就是背景色。没有边框色时 `StrokeColor` 也是它。带默认外观串 `rg` 的那条，边框色和文字色都是 `rg` 的颜色。不带颜色的那条，填充色和边框色都是透明的 |
+| 导入 `color="#000000"` 的自由文本，分三种：不带文字色、带白色文字色、带红色默认外观串 | 三条都是不透明的黑底。文字色依次是黑、白、红 |
+| 看 WebViewer 自己保存的 PDF 里带底色的自由文本 | 背景色在 `/C`，没有 `/IC`。`/DA` 的 `rg` 是边框色，文字色在 `/TextColor` 和 `/DS` 的 `color:`。外观流先用底色填、再用边框色描整个框（`re` 加 `B*`），然后写文字 |
+| 看 WebViewer 自己导出的 XFDF 里的自由文本 | 要么不写 `color`、只写 `TextColor`，要么 `color` 是浅色再加 `TextColor`。没有写成黑色 `color` 的 |
+| 同一份带底色的 XFDF，用修改前、修改后的命令行工具各转一次，再让 WebViewer 读这两个 PDF | 7 条的填充色、边框色、文字色读出来一样，说明这次改动没有影响 WebViewer 从 PDF 读到的属性。和 WebViewer 直接导入同一份 XFDF 相比有两处不同，都是原来就有的：红色差 1（`#E44234` 对 `#E34234`）；没有边框色的引出线，我们写的边框色是黑（第 5 节的有意例外） |
+
+### 验证
+
+| 项目 | 结果 |
+|---|---|
+| `cargo test -p pdfxml -p pdfxml-cli` | 124 个测试通过（第 7 节是 118 个，这次新增 6 个） |
+| `cargo test -p pdfxml --doc` | 34 个通过 |
+| `cargo test -p pdfxml-gui` | 3 个通过 |
+| `cargo doc --no-deps -p pdfxml`（`RUSTDOCFLAGS="-D warnings"`） | 0 个警告 |
+| `cargo clippy --workspace --all-targets` | 6 个警告，和修改前相同，都在旧代码里：`src/pdf.rs` 4 个、`tests/advanced_annotation_test.rs` 1 个、`gui/src/service.rs` 1 个 |
+| 15 个样例用修改前、修改后的命令行工具各转一次，逐条比较注释字典和外观流 | 0 个问题。带 `color` 的自由文本只多了一段底色填充，其余注释的字典和外观流完全相同 |
+| 用 poppler 的 `pdftoppm`（和本项目无关的另一个渲染器）把修改前后的 PDF 画成图，看了 `examples/exported.xfdf` 和 `examples/sample.xfdf` 的第 1 页 | 带浅色 `color` 的文本框修改后有了底色，修改前没有。`sample.xfdf` 里 `color="#000000"` 的那条修改后变成黑框（见下面“带来的一个变化”） |
+| `cargo fmt --check` | 没通过，但修改前也没通过：这个仓库没有整体格式化过（修改前 365 处差异，修改后 380 处）。新代码照着周围的原样写，没有单独格式化，免得格式改动和功能改动混在一起 |
+
+多出底色的条数，和每个样例里带 `color` 的自由文本条数相同：
+
+| 样例 | 多出底色的条数 |
+|---|---|
+| `examples/cc.xml` | 7 |
+| `examples/exported.xfdf`（单独转换，以及合并到 `examples/mwnodbDo.pdf`） | 14 |
+| `examples/exported34.xfdf`、`examples/exported345.xfdf`（以及合并到 `examples/cc.pdf`） | 各 28 |
+| `examples/sample.xfdf` | 1 |
+| `tests/fixtures/webviewer/canon.xfdf` | 4 |
+| `tests/fixtures/webviewer/latin1-text.xfdf` | 1 |
+| `tests/fixtures/webviewer/webviewer-command.xfdf`、`webviewer-export.xfdf` | 各 1 |
+
+**没有重测的：** 方案里“PDF 路线 29/48 一致”这个数字还是修正自由文本之前测的，这次也没有重测。
+
+### 带来的一个变化，需要你定
+
+底色画出来以后，`color="#000000"` 的自由文本会显示成黑底。它没写 `TextColor` 时文字也是黑的，就看不见了。这和 WebViewer 的显示一致（上面实测过），WebViewer 自己导出的 XFDF 里没有这种写法。但仓库里有 6 条手写的样例是这样写的，以前看着正常，现在转成 PDF 是黑框：
+
+- `examples/sample.xfdf` 里 1 条。库的文档测试、集成测试和图形界面的测试都用这个样例，就是 `title="孙七"` 的那条。
+- `tests/fixtures/webviewer/canon.xfdf` 里 4 条：`c-freetext-center`、`c-callout-intent`、`c-callout-IT`、`c-typewriter`。
+- `tests/fixtures/webviewer/latin1-text.xfdf` 里 1 条：`l2`。
+
+要不要把这 6 条改掉（去掉 `color`，或者换成浅色底并补上 `TextColor`），等你定。不改的话，代码的行为是对的，只是这几个样例转出来不好看。
+
+### 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `src/xfdf/parser.rs` | 目的地参数是 `NaN` 时当作没写 |
+| `src/pdf.rs`、`src/pdf/advanced.rs` | 读 PDF 时文字色不再回退到 `/C`；外观流铺底色 |
+| `src/annotation.rs` | rustdoc：链接目的地参数、自由文本颜色的说明 |
+| `tests/webviewer_compat_test.rs`、`tests/xfdf_upgrade_test.rs` | 新增 6 个回归测试。`Zoom="NaN"` 从“非法目的地”的那个测试里拿出来，放进新的测试 |
+| `SDK_GUIDE.md`、`ANNOTATION_SUPPORT.md`、`WEBVIEWER_COMPATIBILITY_PLAN.md`、本文 | 同步以上变化 |

@@ -1,6 +1,6 @@
 # 批注与 XFDF 支持清单
 
-更新：2026-12-12，适用于 0.2.0。
+更新：2026-12-13，适用于 0.2.0。标了“下一版”的变化已经写进代码，但还没有发布。
 
 这里区分三个层次：**数据解析/保留**、**PDF 字典读写**和**可视外观**。
 支持基本往返不代表覆盖该类型的全部属性，也不代表跨阅读器像素一致。
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | `text` | 基础字段、图标、打开状态 | 依赖阅读器生成便签外观 |
 | `highlight`、`underline`、`strikeout`、`squiggly` | 基础字段、QuadPoints | 依赖阅读器生成标记外观 |
-| `freetext` | 基础字段、DA/DS、TextColor、对齐、CL/LE/RD/BS | 文字、引出线及实线/虚线 AP；不是完整富文本排版 |
+| `freetext` | 基础字段、DA/DS、TextColor、对齐、CL/LE/RD/BS | 文字、底色（下一版）、引出线及实线/虚线 AP；不是完整富文本排版 |
 | `square`、`circle` | 基础几何、线宽、BS；Circle 填充色 | 实线/虚线和透明度 AP；其他边框样式见下文 |
 | `line` | 端点、线宽、端点样式、BS | 线条/箭头 AP；测量 Intent 仅作为元数据保留 |
 | `polygon`、`polyline` | 顶点、闭合语义、线宽、BS | 实线/虚线 AP；不生成云线或测量外观 |
@@ -121,7 +121,7 @@ PDF 这条路线剩下的差异，以及各自属于哪一步：
 - **WebViewer 自己读 PDF 时也会变的**（不是 pdfxml 的问题）：圆弧读成手绘、直线和墨迹的矩形被重算、虚线的样式名、链接的 `zoom` 和可列出标记。
 - **尚未实现**：回复关系和状态、图章的 `ViewState`（`trn-custom-data`）写回 PDF（方案阶段 3）；云线边框（阶段 4）；redact / 附件 / 声音（阶段 5）；弹窗不在页面的 `/Annots` 里，所以从 PDF 读不到（阶段 3）。
 - **已知取舍**：没有边框色的引出线，WebViewer 按透明处理、不画线；我们照画（文字色，其次填充色，再次黑色），并把这个颜色写进 `/DA`。其余自由文本和 WebViewer 一致：没给 `width` 时线宽按 1，没有边框色就不画边框，边框色取默认外观串的第一个 `rg` 而不是文字色。
-- **已知差距**：自由文本的 `color` 在 WebViewer 里是背景色，它会画出带底色的文本框；我们写出的 PDF 保存了这个颜色（`/C`），但外观流不画背景。
+- **已补上（下一版，尚未发布）**：自由文本的 `color` 是背景色，WebViewer 会画出带底色的文本框。0.2.0 写出的 PDF 只把它存进 `/C`，外观流不画，WebViewer 之外的阅读器看不到底色；现在外观流把它铺满文本框，和 WebViewer 写 PDF 的做法一致。
 
 XFDF 导入导出的具体规则见 `SDK_GUIDE.md` 9.7 节；剩余工作和验收标准见 `WEBVIEWER_COMPATIBILITY_PLAN.md`。
 
@@ -133,7 +133,6 @@ XFDF 导入导出的具体规则见 `SDK_GUIDE.md` 9.7 节；剩余工作和验�
 - `redact` 及其他未建模类型：仅 XFDF XML 保留；**没有安全删密能力**。
 - 非 XML 的 FDF 格式。
 - 完整富文本/XHTML 排版与字体样式回放。
-- 自由文本的背景色：`color` ↔ PDF `/C` 读写都保留，外观流目前不画背景（WebViewer 自己会画）。
 - Reply/State 审阅关系与状态写回 PDF（读取已放进 `extra`）、BlendMode 的完整 PDF 映射及外观实现。
 - 测量/云线/高亮型墨迹等 Intent 专用行为、云状边框（PDF `/BE`）、测量量纲（`<measure>` ↔ PDF `/Measure`），以及 bevelled/inset/underline 的显式 AP。
 
