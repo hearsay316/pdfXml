@@ -43,7 +43,7 @@ PDF 的输出是确定的：同样的输入，每次生成的文件逐字节相�
    输出的最后一行是“相同多少，不同多少，少了多少”。只移动代码、不改行为的改动，“不同”和“少了”都应该是 0。
 
 清单覆盖仓库里所有被跟踪的 XFDF、XML 和 `examples/` 下的 PDF。每个文件记四个方向：转成新的 PDF，转回 XFDF，以及这两种结果再各自转回 XFDF。
-XFDF 合并进已有的 PDF 比较慢，只取四个代表，写在脚本的 `MERGE_CASES` 里。所以从一个干净的克隆里能得到同一份清单。
+XFDF 合并进已有的 PDF 比较慢，只取四个代表，写在脚本的 `MERGE_CASES` 里。所以每个克隆里跑的是同一批样例。
 
 仓库里还提交了一份清单 `tools/baseline/outputs.txt`。不收集临时清单，直接和它比：
 
@@ -53,9 +53,10 @@ python tools/output_baseline.py check <pdfxml>  # 不运行
 
 清单只在一处收集：`tools/baseline/outputs.txt`。只有有意改了行为才重做它，并且和那次行为改动放在同一个提交里。
 
-两处要注意：
+三处要注意：
 
 - 带中文的输出取决于系统里的中文字体。Windows、Linux、macOS 上收集的清单不能互相比较，`compare` 发现平台不同会提示。已提交的清单是在 Windows 上收集的。
+- 带多行文字的样例，输出跟着文件的换行符变，比如 `tests/fixtures/webviewer/` 里的 `webviewer-command.xfdf` 和 `webviewer-export.xfdf`。已提交的清单是在换行符为 LF 的文件上收集的。Git for Windows 默认把换行转成 CRLF（`core.autocrlf=true`），在这样的克隆里 `check` 有 4 行对不上。改代码前后在同一个克隆里收集的两份清单不受影响。
 - 仓库带着低完整性标签时，编在它里面的命令行工具写不了系统临时目录。比如编在仓库自己的 `target` 目录里。这时把构建目录放到仓库外面（设置环境变量 `CARGO_TARGET_DIR`），或者给脚本加上 `--work-dir <一个它写得进去的目录>`。
 
 ## 换了解析用的依赖
