@@ -371,6 +371,47 @@ fn empty_destination_parameters_and_callout_mean_null() {
 }
 
 #[test]
+fn nan_destination_parameters_mean_null() {
+    // WebViewer writes Zoom="NaN" while the zoom level is undecided. It means the same as Zoom="":
+    // keep the viewer's current value, so the link must survive instead of being dropped.
+    let document = strict_parse(
+        r##"<link name="page" page="0" rect="0,0,100,20"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="2" Top="NaN" Left="NaN" Zoom="NaN"/></Dest></GoTo></Action></OnActivation></link><text name="note" page="1" rect="0,0,100,20"><contents>second page</contents></text>"##,
+    );
+    let undecided = [None, None, None];
+    match &document.annotations[0] {
+        Annotation::Link(link) => assert!(
+            matches!(&link.target, Some(LinkTarget::Page { page: 1, view }) if view.mode.name() == "XYZ" && view.parameters == undecided)
+        ),
+        _ => panic!("expected link"),
+    }
+    // An undecided parameter is left out, both in XFDF and in the PDF destination.
+    let output = document.to_xfdf_string().unwrap();
+    assert!(output.contains(r##"<Dest><XYZ Page="2"/></Dest>"##), "{output}");
+    let reread = load_annotations_from_pdf(export_new(&document).path()).unwrap();
+    match &reread.annotations[0] {
+        Annotation::Link(link) => assert!(
+            matches!(&link.target, Some(LinkTarget::Page { page: 1, view }) if view.parameters == undecided)
+        ),
+        _ => panic!("expected link"),
+    }
+
+    // Infinity, numbers out of range and garbage are still rejected.
+    for value in ["inf", "-Infinity", "1e300", "abc"] {
+        let annots = format!(
+            r#"<link name="page" page="0" rect="0,0,100,20"><OnActivation><Action Trigger="U"><GoTo><Dest><XYZ Page="2" Zoom="{value}"/></Dest></GoTo></Action></OnActivation></link>"#
+        );
+        let report = XfdfDocument::parse_with_report(&xml(&annots)).unwrap();
+        assert!(report.document.annotations.is_empty(), "Zoom={value}");
+        assert_eq!(report.document.unsupported_annotations.len(), 1, "Zoom={value}");
+        let strict = XfdfParseOptions {
+            mode: XfdfParseMode::Strict,
+            ..Default::default()
+        };
+        assert!(XfdfDocument::parse_with_options(&xml(&annots), &strict).is_err(), "Zoom={value}");
+    }
+}
+
+#[test]
 fn link_destination_pages_are_one_based_by_default_and_configurable() {
     // #6 #14: WebViewer numbers destination pages from 1 and silently drops Page="0".
     let probe = fixture("links-page-numbering.xfdf");

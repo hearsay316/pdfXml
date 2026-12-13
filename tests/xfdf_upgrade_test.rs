@@ -384,11 +384,12 @@ fn link_convenience_attributes_are_normalized_and_unsafe_actions_are_not_impleme
     let doc = strict(&document(r#"<annots><link page="0" rect="0,0,10,20" uri="https://example.test/?a=1&amp;b=2"/></annots>"#)).unwrap().document;
     let output = doc.to_xfdf_string().unwrap();
     assert!(output.contains("<OnActivation>"));
+    // `Zoom="NaN"` used to be rejected as well; it now means "keep the current value"
+    // (see nan_destination_parameters_mean_null in webviewer_compat_test.rs).
     for target in [
         r#"<OnActivation><Action><JavaScript Name="alert(1)"/></Action></OnActivation>"#,
         r#"<OnActivation><Action><Launch/></Action></OnActivation>"#,
         r#"<Dest><FitR Page="1"/></Dest>"#,
-        r#"<Dest><XYZ Page="1" Zoom="NaN"/></Dest>"#,
     ] {
         let xml = document(&format!(
             r#"<annots><link page="0" rect="0,0,10,20">{target}</link></annots>"#

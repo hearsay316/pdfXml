@@ -880,7 +880,7 @@ impl LinkDestinationMode {
     }
 
     /// 这种显示方式带的参数名，顺序和 XFDF 属性、PDF 目的地数组一致。
-    /// 参数值是 `None`（XFDF 里写空串或 `null`）表示沿用阅读器的当前值。
+    /// 参数值是 `None`（XFDF 里写空串、`null` 或 `NaN`）表示沿用阅读器的当前值。
     pub fn parameter_names(self) -> &'static [&'static str] {
         match self {
             Self::XYZ => &["Left", "Top", "Zoom"],
@@ -896,6 +896,9 @@ impl LinkDestinationMode {
 ///
 /// `parameters` 和 [`LinkDestinationMode::parameter_names`] 一一对应；
 /// 某个参数是 `None` 表示沿用阅读器的当前值。默认是整页显示（`Fit`）。
+///
+/// 读 XFDF 时，空串、`null` 和 `NaN` 三种写法都算 `None`。Apryse WebViewer 在缩放比例还没定下来时
+/// 会写 `Zoom="NaN"`，这种链接照常转换，不会丢。无穷大和写错的值仍然报错。
 ///
 /// ```
 /// use pdfxml::{LinkDestinationMode, LinkDestinationView};

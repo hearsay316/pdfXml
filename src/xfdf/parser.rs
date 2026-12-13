@@ -1097,16 +1097,21 @@ fn destination(node: &XmlNode, options: &XfdfParseOptions) -> Result<LinkTarget>
     }
     let mut parameters = Vec::new();
     for name in mode.parameter_names() {
-        // WebViewer 对"沿用阅读器当前值"的参数写空串（Zoom=""），等价于 null。
+        // WebViewer 对沿用阅读器当前值的参数写空串或 NaN，都等价于 null。
         let parameter = match child.attrs.get(*name).map(|value| value.trim()) {
             Some(value) if !value.is_empty() && value != "null" => {
                 let n = value
                     .parse::<f64>()
                     .map_err(|_| invalid(format!("无效目的地参数 {name}")))?;
-                if !n.is_finite() || !(n as f32).is_finite() {
+                // NaN 表示这个参数没定下来（WebViewer 会写 Zoom="NaN"），和空串一样不写进目的地。
+                // 无穷大和超出单精度范围的数照旧报错。
+                if n.is_nan() {
+                    None
+                } else if !n.is_finite() || !(n as f32).is_finite() {
                     return Err(invalid("目的地参数必须为可表示的有限数"));
+                } else {
+                    Some(n)
                 }
-                Some(n)
             }
             _ => None,
         };
