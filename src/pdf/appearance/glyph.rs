@@ -1,6 +1,7 @@
 //! 中文的外观。阅读器重新画外观时用的是不嵌入的字体，所以这里照着一份系统中文字体，
 //! 把每个字的轮廓直接画进外观流，不依赖阅读器有没有字体。
 
+use super::font::chinese_face;
 use super::shapes::background_commands;
 use super::text::normalize_ap_text;
 use super::*;
@@ -75,8 +76,7 @@ impl PdfAnnotationExporter {
     ) -> Result<lopdf::Object> {
         // 标准 14 款字体里没有中文字形，所以不走“用字体写字”那条路，
         // 而是取出系统中文字体的字形轮廓，把每个字当成路径填出来。阅读器不需要装这款字体。
-        let (font_path, font_bytes) = Self::load_chinese_font_bytes()?;
-        let face = Self::parse_chinese_face(&font_path, &font_bytes)?;
+        let face = chinese_face()?;
         let font_size = parse_font_size_from_da(&spec.da);
         let (width, height) = if let Some(rect) = rect {
             (

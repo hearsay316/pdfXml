@@ -46,25 +46,29 @@ use ttf_parser::{Face, OutlineBuilder};
 
 mod advanced;
 mod appearance;
+mod color;
+mod da;
+mod font;
 mod interactive;
 mod read;
+mod text;
 // 各个子模块都要用的类型，在这里导进来，它们用 use super::* 就能拿到
 use appearance::FreeTextRenderSpec;
+use color::{color_close, color_hex};
+use da::{
+    apply_text_color_to_da, border_color_from_da, extract_fill_color_from_da,
+    parse_alignment_from_style, parse_color_from_style, parse_font_resource_name_from_da,
+    parse_font_size_from_da, parse_text_color_from_da_hex, replace_font_in_da,
+};
+use font::normalize_base_font_name;
 use read::reader;
+use text::{contains_chinese, decode_pdf_text_bytes, pdf_text_string};
 
 // 把文本写成 PDF 字符串对象：纯 ASCII 用字面量字符串（括在圆括号里），
 // 含其他字符时转成带 BOM 的 UTF-16BE 十六进制串，中文这类内容只有这样才不会被读错。
 // 把一句说明做成“PDF 处理”这一类的错误。
 fn processing(message: impl Into<String>) -> PdfXmlError {
     PdfXmlError::PdfProcessing(message.into())
-}
-
-fn pdf_text_string(value: &str) -> lopdf::Object {
-    if value.is_ascii() {
-        lopdf::Object::string_literal(value)
-    } else {
-        lopdf::Object::String(to_utf16be(value), lopdf::StringFormat::Hexadecimal)
-    }
 }
 
 // 把坐标、线宽、颜色分量这样的数写成 PDF 里的数字对象。
@@ -80,319 +84,6 @@ pub(crate) fn number(value: impl Into<f64>) -> lopdf::Object {
     }
     let shortest = rounded.to_string().parse::<f64>().unwrap_or(rounded as f64);
     lopdf::Object::Real(shortest)
-}
-
-fn contains_chinese(s: &str) -> bool {
-    // 这是一个很实用的小判断：
-    // 如果内容里有中文，就不能完全按简单西文字体那套方式处理。
-    // 后面的 FreeText 渲染、编码和字体选择都会用到它。
-    s.chars().any(|c| {
-        matches!(c,
-            '\u{4E00}'..='\u{9FFF}' |
-            '\u{3400}'..='\u{4DBF}' |
-            '\u{3000}'..='\u{303F}' |
-            '\u{FF00}'..='\u{FFEF}'
-        )
-    })
-}
-
-fn to_utf16be(s: &str) -> Vec<u8> {
-    // PDF 里如果直接写中文，常常需要转成 UTF-16BE。
-    // 可以简单理解成：把字符串变成 PDF 更容易正确识别的字节格式。
-    let mut result = Vec::with_capacity(s.len() * 2 + 2);
-    result.push(0xFE);
-    result.push(0xFF);
-    for ch in s.encode_utf16() {
-        result.push((ch >> 8) as u8);
-        result.push((ch & 0xFF) as u8);
-    }
-    result
-}
-
-// 正则表达式缓存 - 避免每次调用都重新编译
-static FONT_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"/[A-Za-z][A-Za-z0-9_-]*\s+\d+(\.\d+)?\s*Tf").unwrap());
-
-static FILL_COLOR_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?:\d*\.?\d+\s+){2}\d*\.?\d+\s+rg").unwrap());
-
-static STROKE_COLOR_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?:\d*\.?\d+\s+){2}\d*\.?\d+\s+RG").unwrap());
-
-static FILL_COLOR_CAPTURE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg").unwrap());
-
-static STROKE_COLOR_CAPTURE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+RG").unwrap());
-
-static ANY_COLOR_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+r[gG]").unwrap());
-
-static FONT_SIZE_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"/[A-Za-z][A-Za-z0-9_-]*\s+(\d+(?:\.\d+)?)\s*Tf").unwrap());
-
-static FONT_NAME_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"/([^\s/]+)\s+\d+(?:\.\d+)?\s*Tf").unwrap());
-
-// 把默认外观串（DA）里的字体换成 `new_font`，字号保留。
-// 串里没有字体时在末尾补一个 12 号的；空串直接变成 `/字体 12 Tf`。
-fn replace_font_in_da(da: &str, new_font: &str) -> String {
-    let trimmed = da.trim();
-    if let Some(m) = FONT_PATTERN.find(trimmed) {
-        let original = m.as_str();
-        let parts: Vec<&str> = original.split_whitespace().collect();
-        if parts.len() >= 3 {
-            let size = parts[parts.len() - 2];
-            let prefix = trimmed[..m.start()].trim_end();
-            if prefix.is_empty() {
-                format!("{} {} Tf", new_font, size)
-            } else {
-                format!("{} {} {} Tf", prefix, new_font, size)
-            }
-        } else {
-            trimmed.to_string()
-        }
-    } else if trimmed.is_empty() {
-        format!("{} 12 Tf", new_font)
-    } else {
-        format!("{} {} 12 Tf", trimmed, new_font)
-    }
-}
-
-// 把文字颜色写进默认外观串：替换已有的填充色操作符 `rg` 和描边色操作符 `RG`，没有就加上。
-// `text_color` 没给或解析不了时，只去掉首尾空白就返回。
-fn apply_text_color_to_da(da: &str, text_color: Option<&str>) -> String {
-    let Some(text_color) = text_color else {
-        return da.trim().to_string();
-    };
-    let Some(color) = Color::from_hex(text_color) else {
-        return da.trim().to_string();
-    };
-
-    let trimmed = da.trim();
-    let replacement_rg = format!("{} {} {} rg", color.r, color.g, color.b);
-    let replacement_rg_stroke = format!("{} {} {} RG", color.r, color.g, color.b);
-
-    let with_fill = if FILL_COLOR_PATTERN.is_match(trimmed) {
-        FILL_COLOR_PATTERN
-            .replace_all(trimmed, replacement_rg.as_str())
-            .to_string()
-    } else if trimmed.is_empty() {
-        replacement_rg.clone()
-    } else {
-        format!("{} {}", trimmed, replacement_rg)
-    };
-
-    if STROKE_COLOR_PATTERN.is_match(&with_fill) {
-        STROKE_COLOR_PATTERN
-            .replace_all(&with_fill, replacement_rg_stroke.as_str())
-            .to_string()
-    } else {
-        format!("{} {}", replacement_rg_stroke, with_fill)
-    }
-}
-
-// 从正则的三个捕获组里取出颜色分量，有一个不是数字就返回 `None`。
-fn parse_da_color_captures(caps: &regex::Captures) -> Option<(f32, f32, f32)> {
-    Some((
-        caps.get(1)?.as_str().parse().ok()?,
-        caps.get(2)?.as_str().parse().ok()?,
-        caps.get(3)?.as_str().parse().ok()?,
-    ))
-}
-
-// 默认外观串里的填充色（第一个 `rg`）；没有时退回描边色（`RG`），再没有就是黑色。
-fn extract_fill_color_from_da(da: &str) -> (f32, f32, f32) {
-    if let Some(caps) = FILL_COLOR_CAPTURE.captures(da) {
-        if let Some(color) = parse_da_color_captures(&caps) {
-            return color;
-        }
-    }
-
-    STROKE_COLOR_CAPTURE
-        .captures(da)
-        .and_then(|caps| parse_da_color_captures(&caps))
-        .unwrap_or((0.0, 0.0, 0.0))
-}
-
-/// FreeText 的边框色：只认默认外观串里的第一个 `rg`，没有就是“无边框色”。
-///
-/// WebViewer（12.2.1 实测）读 XFDF 和读 PDF 时都这样取边框色，`RG`、`g`、`k`、`sc` 一概不认。
-fn border_color_from_da(da: &str) -> Option<(f32, f32, f32)> {
-    FILL_COLOR_CAPTURE
-        .captures(da)
-        .and_then(|caps| parse_da_color_captures(&caps))
-}
-
-// 把 0.0 ~ 1.0 的三个分量写成 XFDF 用的 `#RRGGBB`（大写）。
-fn color_hex(color: &Color) -> String {
-    format!(
-        "#{:02X}{:02X}{:02X}",
-        (color.r.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (color.g.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (color.b.clamp(0.0, 1.0) * 255.0).round() as u8
-    )
-}
-
-/// 两个颜色是否相同（容差半级灰阶，默认外观串里的小数和十六进制颜色对得上就算相同）。
-fn color_close(rgb: (f32, f32, f32), color: &Color) -> bool {
-    [(rgb.0, color.r), (rgb.1, color.g), (rgb.2, color.b)]
-        .iter()
-        .all(|(a, b)| (a - b).abs() <= 0.5 / 255.0 + f32::EPSILON)
-}
-
-// 从默认外观串里读出文字颜色，写成 `#RRGGBB`。
-// 串里一个颜色操作符都没有时返回 `None`，调用方才能区分“写了黑色”和“没写颜色”这两种情况。
-fn parse_text_color_from_da_hex(da: &str) -> Option<String> {
-    let (r, g, b) = extract_fill_color_from_da(da);
-    if r == 0.0 && g == 0.0 && b == 0.0 {
-        ANY_COLOR_PATTERN.captures(da)?;
-    }
-
-    Some(format!(
-        "#{:02X}{:02X}{:02X}",
-        (r.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (g.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (b.clamp(0.0, 1.0) * 255.0).round() as u8,
-    ))
-}
-
-/// PDFDocEncoding 的单个码位（PDF 32000-1 表 D.2）。没有定义的码位按 U+FFFD 处理。
-fn pdf_doc_encoding_char(byte: u8) -> char {
-    match byte {
-        0x00..=0x17 | 0x20..=0x7F => byte as char,
-        0x18 => '\u{02D8}',
-        0x19 => '\u{02C7}',
-        0x1A => '\u{02C6}',
-        0x1B => '\u{02D9}',
-        0x1C => '\u{02DD}',
-        0x1D => '\u{02DB}',
-        0x1E => '\u{02DA}',
-        0x80 => '\u{2022}',
-        0x81 => '\u{2020}',
-        0x82 => '\u{2021}',
-        0x83 => '\u{2026}',
-        0x84 => '\u{2014}',
-        0x85 => '\u{2013}',
-        0x86 => '\u{02C6}',
-        0x87 => '\u{2030}',
-        0x88 => '\u{2122}',
-        0x89 => '\u{2039}',
-        0x8A => '\u{203A}',
-        // 0xA0–0xFF 与 Latin-1 相同；0x1F 和 0x8B–0x9F 没有定义。
-        0xA0..=0xFF => byte as char,
-        _ => '\u{FFFD}',
-    }
-}
-
-/// 把没有 BOM 的 PDF 字节串解码成文本。
-///
-/// 顺序是：合法的 UTF-8 多字节序列 → UTF-8；否则按规范的 PDFDocEncoding；
-/// 都不行时保留字节并用 U+FFFD 代替解不出的部分。纯 ASCII 三种结果相同。
-pub(crate) fn decode_pdf_text_bytes(bytes: &[u8]) -> String {
-    if bytes.is_ascii() {
-        return String::from_utf8_lossy(bytes).into_owned();
-    }
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return text.to_string();
-    }
-    let mut text = String::with_capacity(bytes.len());
-    for &byte in bytes {
-        match byte {
-            0x00..=0x17 => text.push(byte as char),
-            0x18..=0xFF => text.push(pdf_doc_encoding_char(byte)),
-        }
-    }
-    text
-}
-
-// 默认外观串里的字号（`Tf` 前面那个数）。没有写、或者不是正数时按 12 算。
-fn parse_font_size_from_da(da: &str) -> f32 {
-    FONT_SIZE_PATTERN
-        .captures(da)
-        .and_then(|caps| caps.get(1))
-        .and_then(|m| m.as_str().parse::<f32>().ok())
-        .filter(|size| *size > 0.0)
-        .unwrap_or(12.0)
-}
-
-fn parse_font_resource_name_from_da(da: &str) -> Option<String> {
-    // 这一步是在 DA 字符串里找“字体的名字”。
-    // 例如 `/Courier 14 Tf` 里，我们要拿到的就是 `Courier`。
-    // 后面生成 AP 外观流时，必须用同一个名字，
-    // 不然有些 PDF 阅读器会显示成另一种默认字体。
-    FONT_NAME_PATTERN
-        .captures(da)
-        .and_then(|caps| caps.get(1))
-        .map(|m| m.as_str().to_string())
-}
-
-fn normalize_base_font_name(font_resource: &str) -> String {
-    // 有些名字是缩写。
-    // 比如 `Helv` 实际表示 `Helvetica`。
-    // PDF 里“资源名”和“真正的字体名”可以不是同一个东西，
-    // 所以这里把常见缩写翻译成正式名字。
-    match font_resource {
-        "Helv" => "Helvetica".to_string(),
-        "HeBo" => "Helvetica-Bold".to_string(),
-        "HeOb" => "Helvetica-Oblique".to_string(),
-        "HeBO" => "Helvetica-BoldOblique".to_string(),
-        "Cour" => "Courier".to_string(),
-        "CoBo" => "Courier-Bold".to_string(),
-        "CoOb" => "Courier-Oblique".to_string(),
-        "CoBO" => "Courier-BoldOblique".to_string(),
-        "TiRo" => "Times-Roman".to_string(),
-        "TiBo" => "Times-Bold".to_string(),
-        "TiIt" => "Times-Italic".to_string(),
-        "TiBI" => "Times-BoldItalic".to_string(),
-        "Symb" => "Symbol".to_string(),
-        "ZaDb" => "ZapfDingbats".to_string(),
-        other => other.to_string(),
-    }
-}
-
-// 从 `defaultstyle` 串里读对齐方式：`text-align` 写的是 `center` 得 1，`right` 得 2，
-// 其余情况（包括没写）都是 0，也就是左对齐。
-fn parse_alignment_from_style(style: Option<&str>) -> i32 {
-    let Some(style) = style else {
-        return 0;
-    };
-
-    for segment in style.split(';') {
-        let mut parts = segment.splitn(2, ':');
-        let property = parts.next().map(|s| s.trim().to_ascii_lowercase());
-        let value = parts.next().map(|s| s.trim().to_ascii_lowercase());
-
-        if property.as_deref() == Some("text-align") {
-            return match value.as_deref() {
-                Some("center") => 1,
-                Some("right") => 2,
-                _ => 0,
-            };
-        }
-    }
-
-    0
-}
-
-/// 从 FreeText 的 `defaultstyle` 串里取出文字颜色（`color:#4E7DE9`）。
-///
-/// Acrobat 这类工具常常把真正的文字颜色写在 `defaultstyle` 里，同时把默认外观串（`/DA`）里的颜色写成白色，
-/// 因为它们指望外观流自己带上颜色。这里的外观流是库自己画的，所以要让样式里的颜色优先于 `/DA` 里的白色，
-/// 否则文字会被画成白色，看起来就像没有显示出来。
-fn parse_color_from_style(style: Option<&str>) -> Option<String> {
-    let style = style?;
-    for segment in style.split(';') {
-        if let Some((property, value)) = segment.split_once(':') {
-            if property.trim().eq_ignore_ascii_case("color") {
-                let value = value.trim();
-                if Color::from_hex(value).is_some() {
-                    return Some(value.to_string());
-                }
-            }
-        }
-    }
-    None
 }
 
 /// 负责 PDF 注释导入与导出的核心对象。
@@ -501,88 +192,6 @@ impl PdfAnnotationExporter {
         Self {
             page_size: (width, height),
             pending_link_destinations: Vec::new(),
-        }
-    }
-
-    fn candidate_chinese_font_paths() -> Vec<PathBuf> {
-        // 先尊重外部显式指定的字体路径，再回退到各平台常见位置。
-        let mut paths = Vec::new();
-
-        if let Ok(path) = std::env::var("PDFXML_CJK_FONT") {
-            let trimmed = path.trim();
-            if !trimmed.is_empty() {
-                paths.push(PathBuf::from(trimmed));
-            }
-        }
-
-        paths.extend([
-            PathBuf::from("C:/Windows/Fonts/simsun.ttc"),
-            PathBuf::from("C:/Windows/Fonts/msyh.ttc"),
-            PathBuf::from("C:/Windows/Fonts/simhei.ttf"),
-            PathBuf::from("C:/Windows/Fonts/simkai.ttf"),
-            PathBuf::from("C:/Windows/Fonts/simsunb.ttf"),
-            PathBuf::from("/System/Library/Fonts/PingFang.ttc"),
-            PathBuf::from("/System/Library/Fonts/Hiragino Sans GB.ttc"),
-            PathBuf::from("/System/Library/Fonts/STHeiti Light.ttc"),
-            PathBuf::from("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
-            PathBuf::from("/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc"),
-            PathBuf::from("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
-            PathBuf::from("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttf"),
-            PathBuf::from("/usr/share/fonts/truetype/arphic/ukai.ttc"),
-            PathBuf::from("/usr/share/fonts/truetype/arphic/uming.ttc"),
-        ]);
-
-        paths
-    }
-
-    fn load_chinese_font_bytes() -> Result<(PathBuf, Vec<u8>)> {
-        // 找到第一份可用中文字体后就直接读取。
-        // 后面的中文 FreeText 外观流会拿它的字形轮廓来画字。
-        for path in Self::candidate_chinese_font_paths() {
-            if path.exists() {
-                info!("使用中文字体轮廓: {:?}", path);
-                let bytes = fs::read(&path).map_err(|e| {
-                    PdfXmlError::PdfProcessing(format!("读取字体失败 {:?}: {}", path, e))
-                })?;
-                return Ok((path, bytes));
-            }
-        }
-        Err(PdfXmlError::PdfProcessing(
-            "未找到可用的中文字体文件；可通过环境变量 PDFXML_CJK_FONT 指定字体路径".to_string(),
-        ))
-    }
-
-    fn parse_chinese_face<'a>(font_path: &Path, bytes: &'a [u8]) -> Result<Face<'a>> {
-        // TTC/OTC 这类集合字体不能假设目标字库永远在 face 0。
-        // 这里会依次尝试多个索引，提高跨平台兼容性。
-        let max_faces = if font_path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "ttc" | "otc"))
-            .unwrap_or(false)
-        {
-            8
-        } else {
-            1
-        };
-
-        let mut last_error = None;
-        for index in 0..max_faces {
-            match Face::parse(bytes, index) {
-                Ok(face) => return Ok(face),
-                Err(err) => last_error = Some((index, err)),
-            }
-        }
-
-        match last_error {
-            Some((index, err)) => Err(PdfXmlError::PdfProcessing(format!(
-                "解析中文字体失败 {:?} (face index {}): {}",
-                font_path, index, err
-            ))),
-            None => Err(PdfXmlError::PdfProcessing(format!(
-                "解析中文字体失败 {:?}",
-                font_path
-            ))),
         }
     }
 
@@ -2117,30 +1726,6 @@ impl PdfAnnotationExporter {
 mod tests {
     use super::*;
     use std::collections::HashMap;
-
-    #[test]
-    fn test_contains_chinese() {
-        assert!(contains_chinese("Hello 世界"));
-        assert!(!contains_chinese("Hello World"));
-    }
-
-    #[test]
-    fn test_to_utf16be() {
-        let bytes = to_utf16be("你好");
-        assert_eq!(bytes[0], 0xFE);
-        assert_eq!(bytes[1], 0xFF);
-        assert_eq!(bytes.len(), 6);
-    }
-
-    #[test]
-    fn test_parse_alignment_from_style_with_spaces() {
-        assert_eq!(
-            parse_alignment_from_style(Some("font:12px; text-align: center; color:#000")),
-            1
-        );
-        assert_eq!(parse_alignment_from_style(Some("text-align : right")), 2);
-        assert_eq!(parse_alignment_from_style(Some("font-weight:bold")), 0);
-    }
 
     #[test]
     fn test_freetext_ap_should_use_requested_font() {
