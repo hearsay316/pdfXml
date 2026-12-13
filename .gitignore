@@ -1,13 +1,23 @@
-/target/
+# cargo 的构建目录
+target/
 
-.idea
-target
-.claude
-/.claude/
+# IDE 和工具的个人配置
+.idea/
+.claude/
+.workbuddy/
 
-# 临时和调试文件
+# 空目录，留着没用
+/benches/
+/out/
+
+# 调试时留下的产物
 *.o
-*.rcgu.o
 *_dump.txt
 inspect_*.rs
 page_annots_dump.txt
+
+# 不放进仓库的大样例。它们留在本机，原因见 CODE_CLEANUP_PLAN.md 的 1.1 节
+/examples/exported34.pdf
+/examples/exported345.xfdf
+/examples/mwnodbDo-cc-merged.pdf
+/examples/*.json

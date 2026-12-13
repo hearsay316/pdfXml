@@ -159,7 +159,7 @@ cargo clippy --manifest-path target/core-check/Cargo.toml --offline --workspace 
 - 根因复现：原文件的表头为 `xref 0 175`；底层解析器要求 `xref` 后换行。最初怀疑 `WebFastLoad` 尾部数据，后用标准 xref + 同样尾部数据的回归样本排除了这一判断。
 - 处理范围：原样加载失败后，只根据最新 `startxref` 定位并在内存中适配单个空格/制表符，字节长度与对象偏移不变。不是扫描替换所有 `xref`，也不回退到旧修订。
 - 新增 8 项回归：直接读取、合并并保留原批注和正文、标准 xref + 尾部数据、非法偏移不覆盖输出、损坏最新修订不回退、内容流字节保持、前置字节、有效增量修订读取最新值。
-- 直接使用原始 `examples/cc.xml` 与 `examples/mwnodbDo.pdf` 生成 `examples/mwnodbDo-cc-merged.pdf`：23 页，327 条主批注 + 11 个 Popup，共 338 个对象，327 个命名标识全部存在。
+- 直接使用原始 `examples/cc.xml` 与 `examples/mwnodbDo.pdf` 生成 `examples/mwnodbDo-cc-merged.pdf`：23 页，327 条主批注 + 11 个 Popup，共 338 个对象，327 个命名标识全部存在。（2026-12-13 起这个文件不再放进仓库，它和 `examples/cc.pdf` 的内容相同。）
 - 类型统计：Highlight 68、FreeText 44、Line 14、Underline 53、Squiggly 51、Ink 87、Stamp 2、Square 5、Text 3、Popup 11。
 - 两个输入的 SHA-256 均与操作前相同。23 页原始内容流逐字节一致；在仅用于验证的内存副本中排除新增批注后，正文提取和 1 倍 MuPDF 渲染均与原文件一致，未保存该副本。
 - 渲染抽查第 1、2、13、14、17、18 页：中文、高亮、手写和图章可显示；44 个 FreeText 中 43 个非空文本有 AP，另 1 个原本为空。长文本、富文本和高亮型 Ink 的专用外观仍按现有限制处理，不能称为原标注软件的无损复刻。
