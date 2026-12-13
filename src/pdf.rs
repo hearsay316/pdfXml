@@ -2305,9 +2305,10 @@ impl PdfAnnotationExporter {
                 let line = Self::dict_number_list(document, dict, b"L")?;
                 let (start, end) = if let Some(values) = line {
                     if values.len() >= 4 {
+                        // 和别的坐标一样按统一的写法输出，见 `numbers_to_pairs`。
                         (
-                            Some(format!("{},{}", values[0], values[1])),
-                            Some(format!("{},{}", values[2], values[3])),
+                            Some(Self::numbers_to_pairs(&values[..2], " ")),
+                            Some(Self::numbers_to_pairs(&values[2..4], " ")),
                         )
                     } else {
                         (None, None)

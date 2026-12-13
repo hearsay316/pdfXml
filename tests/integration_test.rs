@@ -528,3 +528,50 @@ fn test_pdf_input_inline_xref_uses_latest_incremental_revision() {
     );
     assert_eq!(fs::read(input.path()).unwrap(), bytes);
 }
+
+#[test]
+fn test_pdf_input_line_endpoints_use_the_shared_number_format() {
+    // Adobe 一类的工具把坐标写成 32 位浮点数的值放宽成 64 位以后的样子。
+    // 别的坐标读回来都按最短的写法输出，直线的两个端点以前是例外，带着一串尾数。
+    let annotations = XfdfDocument::parse(
+        r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots>
+        <line name="arrow" page="0" rect="10,10,110,50" start="10,10" end="110,50"/>
+        </annots></xfdf>"#,
+    )
+    .unwrap();
+    let file = NamedTempFile::new().unwrap();
+    PdfAnnotationExporter::new()
+        .export_to_new_pdf(&annotations, file.path())
+        .unwrap();
+    let mut document = lopdf::Document::load(file.path()).unwrap();
+    let annotation_id = document
+        .objects
+        .iter()
+        .find_map(|(object_id, object)| {
+            let dictionary = object.as_dict().ok()?;
+            (dictionary.get(b"NM").ok()?.as_str().ok()? == b"arrow").then_some(*object_id)
+        })
+        .unwrap();
+    let mut dictionary = document.get_dictionary(annotation_id).unwrap().clone();
+    dictionary.set(
+        "L",
+        vec![
+            lopdf::Object::Real(80.2941f32 as f64),
+            lopdf::Object::Real(236.378f32 as f64),
+            lopdf::Object::Real(236.7647f32 as f64),
+            lopdf::Object::Real(241.5278f32 as f64),
+        ],
+    );
+    document
+        .objects
+        .insert(annotation_id, lopdf::Object::Dictionary(dictionary));
+    let edited = NamedTempFile::new().unwrap();
+    document.save(edited.path()).unwrap();
+
+    let loaded = load_annotations_from_pdf(edited.path()).unwrap();
+    let [Annotation::Line(line)] = loaded.annotations.as_slice() else {
+        panic!("应当读到一条直线注释");
+    };
+    assert_eq!(line.start.as_deref(), Some("80.2941,236.378"));
+    assert_eq!(line.end.as_deref(), Some("236.7647,241.5278"));
+}
